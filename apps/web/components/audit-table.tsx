@@ -1,0 +1,67 @@
+import type { AuditEntry, Count } from '@thrue/t3n/audit'
+import { Empty } from '@/components/pieces'
+import { Badge } from '@/components/ui/badge'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { formatTime, label } from '@/lib/text'
+
+const ACTION: Record<AuditEntry['action'], string> = {
+  safe_llm_call: 'Asked a model',
+  scan: 'Scanned code',
+  guard_action: 'Payment request',
+  resolve_action: 'Approval decision',
+}
+const TONE: Record<string, 'ok' | 'warn' | 'neutral'> = {
+  ok: 'ok',
+  allowed: 'ok',
+  approved: 'ok',
+  approval_required: 'warn',
+  denied: 'neutral',
+  rejected: 'neutral',
+  expired: 'neutral',
+}
+
+export function Counts({ counts }: { counts: Count[] }) {
+  if (!counts.length) return <span className="text-muted-foreground">–</span>
+  return (
+    <span className="flex flex-wrap gap-1.5">
+      {counts.map(c => (
+        <Badge key={c.type} tone="info" className="font-mono">
+          {c.type} {c.count}
+        </Badge>
+      ))}
+    </span>
+  )
+}
+
+export function AuditTable({ entries }: { entries: AuditEntry[] | undefined }) {
+  if (!entries) return <p className="text-sm text-muted-foreground">Loading…</p>
+  if (!entries.length) return <Empty title="Nothing yet">Your calls to the guards will show up here.</Empty>
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Time (UTC)</TableHead>
+          <TableHead>Action</TableHead>
+          <TableHead>Result</TableHead>
+          <TableHead>Found</TableHead>
+          <TableHead>By</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {entries.map(e => (
+          <TableRow key={e.audit_ref}>
+            <TableCell className="whitespace-nowrap text-muted-foreground">{formatTime(e.at)}</TableCell>
+            <TableCell className="whitespace-nowrap">{ACTION[e.action] ?? e.action}</TableCell>
+            <TableCell>
+              <Badge tone={TONE[e.outcome] ?? 'bad'}>{label(e.outcome)}</Badge>
+            </TableCell>
+            <TableCell>
+              <Counts counts={e.counts} />
+            </TableCell>
+            <TableCell className="text-muted-foreground">{e.agent ? 'Agent' : 'You'}</TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  )
+}
