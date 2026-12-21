@@ -1,0 +1,330 @@
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
+
+use serde_json::{json, Value};
+use thrue_gateway::core::{self, maps, Host};
+use thrue_gateway::{ai_guard, audit, ops_guard, sec_guard};
+
+type Call = fn(&Fake, Option<&[u8]>) -> Result<Vec<u8>, String>;
+type Post = Box<dyn Fn(&Value) -> Result<(u16, Vec<u8>), String>>;
+
+struct Fake {
+    kv: RefCell<BTreeMap<(String, String), Vec<u8>>>,
+    sent: RefCell<Vec<(String, String, String)>>,
+    logs: RefCell<Vec<String>>,
+    post: Post,
+    user: Cell<u8>,
+    agent: Cell<bool>,
+    now: Cell<u64>,
+    seq: Cell<u64>,
+}
+
+const TENANT: u8 = 9;
+
+fn answer(text: &str) -> Result<(u16, Vec<u8>), String> {
+    Ok((200, json!({ "choices": [{ "message": { "content": text }, "finish_reason": "stop" }], "usage": { "total_tokens": 7 } }).to_string().into_bytes()))
+}
+
+/// Echoes the user message, as a model that quotes everything it was sent.
+fn fake() -> Fake {
+    let f = Fake {
+        kv: Default::default(),
+        sent: Default::default(),
+        logs: Default::default(),
+        post: Box::new(|b| answer(b["messages"][1]["content"].as_str().unwrap())),
+        user: Cell::new(1),
+        agent: Cell::new(false),
+        now: Cell::new(1_800_000_000),
+        seq: Cell::new(100),
+    };
+    f.put(maps::SECRETS, "featherless_api_key", b"rc_sealed\n").unwrap();
+    f.put(maps::CONFIG, "provider", br#"{"model":"Qwen/Qwen2.5-72B-Instruct"}"#).unwrap();
+    f.put(maps::SANCTIONS, "current", br#"{"version":"ofac-1","addresses":["0xbad"]}"#).unwrap();
+    f
+}
+
+impl Host for Fake {
+    fn tenant(&self) -> Vec<u8> {
+        vec![TENANT; 20]
+    }
+    fn subject(&self) -> Option<Vec<u8>> {
+        (self.user.get() > 0).then(|| vec![self.user.get(); 20])
+    }
+    fn actor(&self) -> Option<Vec<u8>> {
+        if self.agent.get() {
+            Some(vec![0xAA; 20])
+        } else {
+            self.subject()
+        }
+    }
+    fn delegated(&self) -> bool {
+        self.agent.get()
+    }
+    fn now(&self) -> u64 {
+        self.now.get()
+    }
+    fn seq(&self) -> u64 {
+        self.seq.get()
+    }
+    fn get(&self, map: &str, key: &str) -> Result<Option<Vec<u8>>, String> {
+        Ok(self.kv.borrow().get(&(map.into(), key.into())).cloned())
+    }
+    fn put(&self, map: &str, key: &str, value: &[u8]) -> Result<(), String> {
+        self.kv.borrow_mut().insert((map.into(), key.into()), value.to_vec());
+        Ok(())
+    }
+    fn scan(&self, map: &str, start: &str, end: &str, limit: u32) -> Result<Vec<(String, Vec<u8>)>, String> {
+        let range = (map.to_string(), start.to_string())..(map.to_string(), end.to_string());
+        Ok(self.kv.borrow().range(range).take(limit as usize).map(|((_, k), v)| (k.clone(), v.clone())).collect())
+    }
+    fn set_claims_digest(&self, digest: &[u8]) -> Result<(), String> {
+        assert_eq!(digest.len(), 32);
+        Ok(())
+    }
+    fn post_json(&self, url: &str, bearer: &str, body: Vec<u8>) -> Result<(u16, Vec<u8>), String> {
+        let text = String::from_utf8(body).unwrap();
+        self.sent.borrow_mut().push((url.into(), bearer.into(), text.clone()));
+        (self.post)(&serde_json::from_str(&text).unwrap())
+    }
+    fn log(&self, message: &str) {
+        self.logs.borrow_mut().push(message.into());
+    }
+}
+
+impl Fake {
+    fn call(&self, f: Call, input: Value) -> Result<Value, String> {
+        self.seq.set(self.seq.get() + 1);
+        f(self, Some(input.to_string().as_bytes())).map(|b| serde_json::from_slice(&b).unwrap())
+    }
+    fn stored(&self) -> String {
+        self.kv.borrow().iter().map(|((m, k), v)| format!("{m} {k} {}\n", String::from_utf8_lossy(v))).collect()
+    }
+    fn policy(&self, base: u32, rules: Value) -> Result<Value, String> {
+        self.call(ops_guard::policy_set, json!({ "base_version": base, "rules": rules }))
+    }
+    fn pay(&self, id: &str, to: &str, amount: u64) -> Value {
+        self.call(
+            ops_guard::guard_action,
+            json!({ "request_id": id, "purpose": "agent", "currency": "USDC", "lines": [{ "counterparty": to, "amount_minor": amount }] }),
+        )
+        .unwrap()["receipt"]
+            .clone()
+    }
+}
+
+fn rules() -> Value {
+    json!({ "allowlist": ["0xVendor", "0xA", "0xB"], "limits": { "USDC": { "approve_above": 100, "deny_above": 1000, "daily_max": 1500 } } })
+}
+
+fn verdict(r: &Value) -> (&str, &str) {
+    (r["decision"].as_str().unwrap(), r["reason"].as_str().unwrap())
+}
+
+const IBAN: &str = "DE89370400440532013000";
+
+fn invoice() -> Value {
+    json!({ "request_id": "req-0001", "instruction": "Summarise for ana@x.io", "input": format!("Pay {IBAN} EUR 5,000 to PT Maju"), "preset": "invoice", "redact_terms": ["PT Maju"] })
+}
+
+#[test]
+fn gateway_never_sends_or_stores_values() {
+    let f = fake();
+    let r = f.call(ai_guard::safe_llm_call, invoice()).unwrap();
+    assert_eq!(r["status"], "ok");
+    let got = r["answer"].as_str().unwrap();
+    assert!(got.contains(IBAN) && got.contains("5,000") && got.contains("PT Maju"), "{got}");
+    let sent = f.sent.borrow();
+    assert_eq!((sent[0].0.as_str(), sent[0].1.as_str()), ("https://api.featherless.ai/v1/chat/completions", "rc_sealed"));
+    let traces = [sent[0].2.clone(), f.stored(), f.logs.borrow().join("\n"), r["custom"].to_string()];
+    for value in [IBAN, "5,000", "PT Maju", "ana@x.io"] {
+        assert!(traces.iter().all(|t| !t.contains(value)), "{value} leaked");
+    }
+    assert!(!r.to_string().contains("rc_sealed"));
+}
+
+#[test]
+fn provider_failures_fail_closed_and_are_audited() {
+    let cases: Vec<(Post, &str)> = vec![
+        (Box::new(|_| Err("egress denied: host".into())), "egress_not_granted"),
+        (Box::new(|_| Err("timeout".into())), "provider_unreachable"),
+        (Box::new(|_| Ok((401, vec![]))), "provider_auth"),
+        (Box::new(|_| Ok((429, vec![]))), "provider_busy"),
+        (Box::new(|_| Ok((500, IBAN.into()))), "provider_error"),
+        (Box::new(|_| Ok((200, b"not json".to_vec()))), "provider_error"),
+    ];
+    for (post, code) in cases {
+        let f = Fake { post, ..fake() };
+        let r = f.call(ai_guard::safe_llm_call, invoice()).unwrap();
+        assert_eq!((r["status"].as_str(), r["code"].as_str()), (Some("failed"), Some(code)));
+        let h = f.call(audit::history, json!({})).unwrap();
+        assert_eq!(h["entries"][0]["outcome"], code);
+    }
+    let f = fake();
+    f.kv.borrow_mut().remove(&(maps::SECRETS.into(), "featherless_api_key".into()));
+    assert_eq!(f.call(ai_guard::safe_llm_call, invoice()).unwrap()["code"], "not_configured");
+    assert!(f.sent.borrow().is_empty());
+}
+
+#[test]
+fn bad_input_is_refused_without_quoting_it() {
+    let f = fake();
+    let mut unknown = invoice();
+    unknown["secret_field"] = json!("hunter2");
+    let mut large = invoice();
+    large["input"] = json!("x".repeat(core::MAX_INPUT + 1));
+    let mut preset = invoice();
+    preset["preset"] = json!("hunter2");
+    for v in [unknown, large, preset] {
+        let e = f.call(ai_guard::safe_llm_call, v).unwrap_err();
+        assert!(e.starts_with("T3N_ERROR[") && !e.contains("hunter2"), "{e}");
+    }
+    f.user.set(0);
+    assert!(f.call(ai_guard::safe_llm_call, invoice()).unwrap_err().contains("no_caller"));
+    assert!(f.sent.borrow().is_empty());
+}
+
+#[test]
+fn guard_covers_every_rule() {
+    let f = fake();
+    assert_eq!(verdict(&f.pay("req-0000", "0xvendor", 1)), ("denied", "no_policy"));
+    f.policy(0, rules()).unwrap();
+    assert_eq!(verdict(&f.pay("req-0001", "0xVENDOR", 100)), ("allowed", "within_policy"));
+    assert_eq!(verdict(&f.pay("req-0002", "0xother", 1)), ("denied", "counterparty_not_allowed"));
+    assert_eq!(verdict(&f.pay("req-0003", "0xBAD", 1)), ("denied", "sanctioned"));
+    assert_eq!(verdict(&f.pay("req-0004", "0xa", 1001)), ("denied", "above_limit"));
+    assert_eq!(verdict(&f.pay("req-0005", "0xa", 101)), ("approval_required", "above_approval_threshold"));
+    // splitting a payment does not get around the day's limit
+    for i in 0..14 {
+        assert_eq!(f.pay(&format!("split-{i:03}"), "0xa", 100)["decision"], "allowed");
+    }
+    assert_eq!(verdict(&f.pay("req-0006", "0xa", 1)), ("denied", "daily_limit"));
+    f.now.set(f.now.get() + 86_400);
+    assert_eq!(f.pay("req-0007", "0xa", 1)["decision"], "allowed");
+
+    let mut paused = rules();
+    paused["paused"] = json!(true);
+    f.policy(1, paused).unwrap();
+    assert_eq!(verdict(&f.pay("req-0008", "0xa", 1)), ("denied", "paused"));
+    f.policy(2, rules()).unwrap();
+    f.kv.borrow_mut().remove(&(maps::SANCTIONS.into(), "current".into()));
+    assert_eq!(verdict(&f.pay("req-0009", "0xa", 1)), ("denied", "screening_unavailable"));
+}
+
+#[test]
+fn approval_flow() {
+    let f = fake();
+    f.policy(0, rules()).unwrap();
+    f.agent.set(true);
+    assert_eq!(f.pay("req-0001", "0xa", 500)["requested_by"], format!("did:t3n:{}", "aa".repeat(20)));
+    // an agent cannot approve, edit the policy or read the owner's data
+    for (call, input) in [
+        (ops_guard::resolve_action as Call, json!({ "request_id": "req-0001", "approve": true })),
+        (ops_guard::policy_set, json!({ "base_version": 1, "rules": rules() })),
+        (ops_guard::policy_get, json!({})),
+        (audit::history, json!({})),
+        (ops_guard::decisions, json!({})),
+    ] {
+        assert!(f.call(call, input).unwrap_err().contains("owner_only"));
+    }
+    f.agent.set(false);
+    let resolve = |id: &str, ok: bool| f.call(ops_guard::resolve_action, json!({ "request_id": id, "approve": ok }));
+    assert_eq!(f.call(ops_guard::decisions, json!({})).unwrap()["decisions"][0]["lines"][0]["amount_minor"], 500);
+    assert_eq!(resolve("req-0001", true).unwrap()["receipt"]["decision"], "approved");
+    assert!(resolve("req-0001", true).unwrap_err().contains("already_resolved"));
+    // the agent asks again and sees the approval; nothing is counted twice
+    assert_eq!(f.pay("req-0001", "0xa", 500)["decision"], "approved");
+    f.pay("req-0002", "0xa", 900);
+    f.pay("req-0003", "0xa", 900);
+    assert_eq!(resolve("req-0002", true).unwrap()["receipt"]["decision"], "approved");
+    assert_eq!(verdict(&resolve("req-0003", true).unwrap()["receipt"]), ("denied", "daily_limit"));
+    f.now.set(f.now.get() + 86_400);
+    f.pay("req-0004", "0xa", 900);
+    f.now.set(f.now.get() + 86_401);
+    assert_eq!(resolve("req-0004", true).unwrap()["receipt"]["decision"], "expired");
+    f.pay("req-0005", "0xa", 900);
+    assert_eq!(resolve("req-0005", false).unwrap()["receipt"]["decision"], "rejected");
+    // another user has no access to the request
+    f.pay("req-0006", "0xa", 900);
+    f.user.set(2);
+    assert!(resolve("req-0006", true).unwrap_err().contains("not_found"));
+}
+
+#[test]
+fn invoices_and_payroll() {
+    let f = fake();
+    f.policy(0, rules()).unwrap();
+    let send = |id: &str, purpose: &str, reference: &str, lines: Value| {
+        f.call(ops_guard::guard_action, json!({ "request_id": id, "purpose": purpose, "reference": reference, "currency": "USDC", "lines": lines }))
+            .map(|r| r["receipt"].clone())
+    };
+    let one = |to: &str| json!([{ "counterparty": to, "amount_minor": 50 }]);
+    assert_eq!(send("inv-00001", "invoice", "INV-7", one("0xa")).unwrap()["decision"], "allowed");
+    assert_eq!(verdict(&send("inv-00002", "invoice", " inv-7 ", one("0xa")).unwrap()), ("denied", "duplicate_reference"));
+    assert_eq!(send("inv-00003", "invoice", "INV-7", one("0xb")).unwrap()["decision"], "allowed");
+    assert!(send("inv-00004", "invoice", " ", one("0xb")).is_err());
+
+    // the batch total needs approval although each line is small; one bad line denies all
+    let batch = json!([{ "counterparty": "0xa", "amount_minor": 90 }, { "counterparty": "0xb", "amount_minor": 90 }]);
+    let bad = json!([{ "counterparty": "0xa", "amount_minor": 10 }, { "counterparty": "0xbad", "amount_minor": 10 }]);
+    let r = send("pay-00001", "payroll", "2026-12", bad).unwrap();
+    assert_eq!((verdict(&r), &r["issues"]), (("denied", "sanctioned"), &json!([{ "line": 1, "reason": "sanctioned" }])));
+    assert_eq!(send("pay-00002", "payroll", "2026-12", batch.clone()).unwrap()["decision"], "approval_required");
+    assert_eq!(verdict(&send("pay-00003", "payroll", "2026-12", one("0xb")).unwrap()), ("denied", "duplicate_reference"));
+    f.call(ops_guard::resolve_action, json!({ "request_id": "pay-00002", "approve": false })).unwrap();
+    assert_eq!(send("pay-00004", "payroll", "2026-12", batch.clone()).unwrap()["decision"], "approval_required");
+    assert!(send("vendor-01", "vendor", "x", batch).is_err());
+    assert!(send("pay-00004", "payroll", "2026-12", one("0xa")).unwrap_err().contains("request_id_reused"));
+}
+
+#[test]
+fn policy_versions() {
+    let f = fake();
+    assert_eq!(f.policy(0, rules()).unwrap()["policy"]["version"], 1);
+    assert!(f.policy(0, rules()).unwrap_err().contains("policy_changed"));
+    assert_eq!(f.policy(1, rules()).unwrap()["policy"]["version"], 2);
+    assert!(f.stored().contains(":v0000000001 "));
+    let mut bad = rules();
+    bad["limits"]["USDC"]["approve_above"] = json!(5000);
+    assert!(f.policy(2, bad).unwrap_err().contains("invalid_policy"));
+}
+
+#[test]
+fn history_is_private_and_paged_and_stats_are_for_the_operator() {
+    let f = fake();
+    for i in 0..5 {
+        f.call(sec_guard::scan_code, json!({ "request_id": format!("scan-{i:04}"), "code": "password = \"hunter22\"" })).unwrap();
+    }
+    let mut refs = Vec::new();
+    let mut cursor = Value::Null;
+    loop {
+        let p = f.call(audit::history, json!({ "limit": 2, "cursor": cursor })).unwrap();
+        refs.extend(p["entries"].as_array().unwrap().iter().map(|e| e["audit_ref"].as_str().unwrap().to_string()));
+        cursor = p["next_cursor"].clone();
+        if cursor.is_null() {
+            break;
+        }
+    }
+    let ids: Vec<&str> = refs.iter().map(|r| &r[17..]).collect();
+    assert_eq!(ids, ["scan-0004", "scan-0003", "scan-0002", "scan-0001", "scan-0000"]);
+    assert!(f.call(audit::stats, json!({})).unwrap_err().contains("operator_only"));
+    f.user.set(2);
+    assert_eq!(f.call(audit::history, json!({})).unwrap()["entries"], json!([]));
+    f.user.set(TENANT);
+    let events = f.call(audit::stats, json!({})).unwrap();
+    assert_eq!(events["events"].as_array().unwrap().len(), 5);
+    assert!(!events.to_string().contains(&"01".repeat(20)), "events must not hold a DID");
+    assert!(!f.stored().contains("hunter22"));
+}
+
+#[test]
+fn a_scan_leaves_no_personal_data_behind() {
+    let f = fake();
+    let code = "pay('Budi', 'budi@kantor.co.id', '3174012345678901')\nowner = Citra";
+    let r = f.call(sec_guard::scan_code, json!({ "request_id": "scan-0001", "code": code, "mode": "pii", "redact_terms": ["Citra"] })).unwrap();
+    assert_eq!(r["findings"].as_array().unwrap().len(), 3);
+    for value in ["Budi", "budi@", "31740", "Citra"] {
+        assert!(!r.to_string().contains(value), "{value} in the reply");
+        assert!(!f.stored().contains(value) && !f.logs.borrow().concat().contains(value), "{value} was stored");
+    }
+    assert!(f.sent.borrow().is_empty(), "a scan calls nobody");
+}

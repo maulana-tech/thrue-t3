@@ -1,0 +1,34 @@
+package z:thrue-gateway@0.1.0;
+
+// These imports are the contract's whole capability set: who is calling, logging, its own maps, and outbound HTTP.
+// The caller's own grant decides which hosts `http` may reach.
+world thrue-gateway {
+  import host:tenant/tenant-context@2.0.0;
+  import host:interfaces/logging@2.4.0;
+  import host:interfaces/kv-store@2.4.0;
+  import host:interfaces/http@2.4.0;
+
+  export contracts;
+}
+
+interface contracts {
+  record generic-input {
+    input:        option<list<u8>>,
+    user-profile: option<list<u8>>,
+    context:      option<list<u8>>,
+  }
+
+  // ai-guard (scope B)
+  safe-llm-call:  func(req: generic-input) -> result<list<u8>, string>;
+  // sec-guard (scope C)
+  scan:           func(req: generic-input) -> result<list<u8>, string>;
+  // ops-guard (scope A)
+  policy-get:     func(req: generic-input) -> result<list<u8>, string>;
+  policy-set:     func(req: generic-input) -> result<list<u8>, string>;
+  guard-action:   func(req: generic-input) -> result<list<u8>, string>;
+  resolve-action: func(req: generic-input) -> result<list<u8>, string>;
+  decisions:      func(req: generic-input) -> result<list<u8>, string>;
+  // Audit
+  history:        func(req: generic-input) -> result<list<u8>, string>;
+  stats:          func(req: generic-input) -> result<list<u8>, string>;
+}
