@@ -1,0 +1,83 @@
+'use client'
+import { listPayments } from '@thrue/ops-guard'
+import { history } from '@thrue/t3n/audit'
+import { GavelIcon, MessageSquareLockIcon, RadarIcon, RefreshCwIcon } from 'lucide-react'
+import Link from 'next/link'
+import { useCallback } from 'react'
+import { AuditTable } from '@/components/audit-table'
+import { Submit, useAction, useLoad } from '@/components/form'
+import { Banner, Card, PageHeader, Stat } from '@/components/pieces'
+import { useSession } from '@/components/session'
+import { Button } from '@/components/ui/button'
+
+const sum = (counts: { count: number }[]) => counts.reduce((n, c) => n + c.count, 0)
+
+export default function Overview() {
+  const { call, allow, preview, did } = useSession()
+  const load = useCallback(async () => {
+    const [audit, payments] = await Promise.all([history(call, { limit: 50 }), listPayments(call, { limit: 50 })])
+    return { audit, payments }
+  }, [call])
+  const { data, error } = useLoad(load)
+  const permission = useAction(allow)
+
+  const entries = data?.audit.entries ?? []
+  const waiting = data?.payments.decisions.filter(d => d.decision === 'approval_required').length
+  const show = (n: number | undefined) => (data ? (n ?? 0) : '–')
+  const recent = data?.audit.next_cursor ? 'In your last 50 calls' : 'In all your calls'
+
+  return (
+    <>
+      <PageHeader label="Overview" title="What the guards did for you">
+        Counts come from your own audit trail. It holds types and numbers, never your text.
+      </PageHeader>
+      {error && <Banner tone="bad">{error}</Banner>}
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
+        <Stat
+          href="/app/ask"
+          icon={<MessageSquareLockIcon />}
+          label="Values redacted"
+          value={show(sum(entries.filter(e => e.action === 'safe_llm_call').flatMap(e => e.counts)))}
+          hint={recent}
+        />
+        <Stat href="/app/payments" icon={<GavelIcon />} label="Waiting for you" value={show(waiting)} hint="Payments to approve" />
+        <Stat
+          href="/app/scan"
+          icon={<RadarIcon />}
+          label="Scan findings"
+          value={show(sum(entries.filter(e => e.action === 'scan').flatMap(e => e.counts)))}
+          hint={recent}
+        />
+      </div>
+      <Card
+        title="Latest activity"
+        flush={entries.length > 0}
+        actions={
+          <Button asChild variant="outline" size="sm">
+            <Link href="/app/history">All history</Link>
+          </Button>
+        }
+      >
+        <AuditTable entries={data ? entries.slice(0, 5) : undefined} />
+      </Card>
+      <Card title="Permission" description="T3N only lets the gateway act for you while you allow it. The permission lasts 90 days.">
+        <p className="mb-4 font-mono text-xs break-all text-muted-foreground">{did}</p>
+        <Submit
+          type="button"
+          variant="outline"
+          pending={permission.pending}
+          disabled={preview}
+          icon={<RefreshCwIcon />}
+          onClick={() => permission.start()}
+        >
+          Renew permission
+        </Submit>
+        {permission.error && (
+          <Banner tone="bad" className="mt-4">
+            {permission.error}
+          </Banner>
+        )}
+      </Card>
+    </>
+  )
+}

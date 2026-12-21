@@ -1,0 +1,206 @@
+// Fixed sample answers for looking around without a wallet. Nothing is sent, and what the visitor types is not used:
+// the forms are locked to SAMPLE, which these answers belong to.
+import type { AskResult } from '@thrue/ai-guard/gateway'
+import type { Decided, Policy, Receipt } from '@thrue/ops-guard'
+import type { ScanResult } from '@thrue/sec-guard'
+import type { AgentAccess } from '@thrue/t3n'
+import type { AuditEntry } from '@thrue/t3n/audit'
+import type { Call } from '@thrue/t3n/call'
+import type { GatewayFunction } from '@thrue/t3n/names'
+
+const DAY = 86_400
+const NOW = 1_797_840_000
+const RULES = '2026-12-21.2'
+
+export const SAMPLE = {
+  instruction: 'Write a short reply that confirms the payment details.',
+  input:
+    'Hi Rina,\n\nPlease pay invoice INV-2041 for EUR 5,000.00 to DE89 3704 0044 0532 0130 00.\nQuestions: rina@example.com or +62 812-3456-7890.\n\nPT Contoh Maju',
+  terms: 'PT Contoh Maju, Rina',
+  code: `contract Payout {
+  // Ops contact: rina@example.com
+  string key = "sk_live_EXAMPLEEXAMPLE1234";
+
+  function withdraw(uint a) external {
+    payable(0x52908400098527886E0F7030069857D2E4169EE7).transfer(a);
+  }
+
+  function setup() external onlyOwner {
+    token.approve(router, type(uint256).max);
+  }
+}`,
+}
+
+export const previewAgents: AgentAccess[] = [{ did: `did:t3n:${'a1'.repeat(20)}`, functions: ['guard-action'], expires_at: NOW + 21 * DAY }]
+
+const receipt = (r: Partial<Receipt> & Pick<Receipt, 'request_id' | 'decision' | 'reason' | 'lines'>): Receipt => ({
+  issues: [],
+  purpose: 'invoice',
+  currency: 'USD',
+  total_minor: r.lines.reduce((sum, l) => sum + l.amount_minor, 0),
+  policy_version: 3,
+  screening_version: '2026-12-20-sample',
+  requested_by: `did:t3n:${'a1'.repeat(20)}`,
+  requested_at: NOW,
+  expires_at: null,
+  resolved_at: null,
+  ...r,
+})
+
+const RECEIPTS: Receipt[] = [
+  receipt({
+    request_id: 'sample-0004',
+    decision: 'approval_required',
+    reason: 'above_approval_threshold',
+    reference: 'INV-2041',
+    lines: [{ counterparty: 'pt-contoh-maju', amount_minor: 480_000 }],
+    expires_at: NOW + DAY,
+  }),
+  receipt({
+    request_id: 'sample-0003',
+    decision: 'denied',
+    reason: 'counterparty_not_allowed',
+    purpose: 'agent',
+    lines: [{ counterparty: 'unknown-vendor', amount_minor: 12_000 }],
+    issues: [{ line: 0, reason: 'counterparty_not_allowed' }],
+    requested_at: NOW - 3_600,
+  }),
+  receipt({
+    request_id: 'sample-0002',
+    decision: 'approved',
+    reason: 'approved_by_owner',
+    purpose: 'payroll',
+    reference: '2026-12',
+    lines: [
+      { counterparty: 'employee-01', amount_minor: 210_000 },
+      { counterparty: 'employee-02', amount_minor: 185_000 },
+    ],
+    requested_at: NOW - DAY,
+    resolved_at: NOW - DAY + 900,
+  }),
+  receipt({
+    request_id: 'sample-0001',
+    decision: 'allowed',
+    reason: 'within_policy',
+    purpose: 'vendor',
+    lines: [{ counterparty: 'cloud-hosting', amount_minor: 4_900 }],
+    requested_at: NOW - 2 * DAY,
+  }),
+]
+
+const POLICY: Policy = {
+  version: 3,
+  updated_at: NOW - 5 * DAY,
+  rules: {
+    paused: false,
+    allowlist: ['cloud-hosting', 'employee-01', 'employee-02', 'pt-contoh-maju'],
+    limits: { USD: { approve_above: 100_000, deny_above: 1_000_000, daily_max: 2_000_000 } },
+  },
+}
+
+const ANSWER: AskResult = {
+  status: 'ok',
+  answer:
+    'Hi Rina,\n\nWe confirm invoice INV-2041 for EUR 5,000.00, payable to DE89 3704 0044 0532 0130 00.\n\nIf anything is wrong, please reply to rina@example.com.\n\nKind regards,\nPT Contoh Maju',
+  truncated: false,
+  unresolved_placeholders: 0,
+  withheld_placeholders: 0,
+  redactions: [
+    { type: 'IBAN', count: 1 },
+    { type: 'EMAIL', count: 1 },
+    { type: 'PHONE', count: 1 },
+    { type: 'AMOUNT', count: 1 },
+    { type: 'CUSTOM', count: 2 },
+  ],
+  audit_ref: 'sample-audit-0005',
+  rules_version: RULES,
+}
+
+const SCAN: ScanResult = {
+  findings: [
+    { line: 2, type: 'EMAIL', severity: 'medium', message: 'Personal data: e-mail address', redactedExcerpt: '//…[EMAIL]' },
+    { line: 3, type: 'API_KEY', severity: 'critical', message: 'API key', redactedExcerpt: 'string key = "[API_KEY]";' },
+    {
+      line: 5,
+      type: 'MISSING_ACCESS_CONTROL',
+      severity: 'high',
+      message: 'Privileged function with no visible caller check',
+      redactedExcerpt: 'function withdraw(uint a) external {',
+    },
+    {
+      line: 6,
+      type: 'HARDCODED_RECIPIENT',
+      severity: 'high',
+      message: 'Funds are sent to an address written in the code',
+      redactedExcerpt: 'payable([WALLET]).transfer(a);',
+    },
+    {
+      line: 10,
+      type: 'UNBOUNDED_APPROVAL',
+      severity: 'high',
+      message: 'Unlimited token approval; approve the exact amount instead',
+      redactedExcerpt: 'token.approve(router, type(uint256).max);',
+    },
+  ],
+  truncated: false,
+  scanned_rules_version: RULES,
+  audit_ref: 'sample-audit-0004',
+}
+
+const HISTORY: AuditEntry[] = [
+  {
+    audit_ref: 'sample-audit-0005',
+    action: 'safe_llm_call',
+    at: NOW,
+    outcome: 'ok',
+    preset: 'invoice',
+    provider: 'featherless',
+    model: 'Qwen/Qwen2.5-72B-Instruct',
+    counts: ANSWER.redactions,
+    rules_version: RULES,
+  },
+  {
+    audit_ref: 'sample-audit-0004',
+    action: 'scan',
+    at: NOW - 1_200,
+    outcome: 'ok',
+    counts: SCAN.findings.map(f => ({ type: f.type, count: 1 })),
+    rules_version: RULES,
+  },
+  {
+    audit_ref: 'sample-audit-0003',
+    action: 'guard_action',
+    at: NOW - 3_600,
+    outcome: 'denied',
+    agent: `did:t3n:${'a1'.repeat(20)}`,
+    policy_version: 3,
+    counts: [],
+    rules_version: RULES,
+  },
+  {
+    audit_ref: 'sample-audit-0002',
+    action: 'resolve_action',
+    at: NOW - DAY,
+    outcome: 'approved',
+    policy_version: 3,
+    counts: [],
+    rules_version: RULES,
+  },
+]
+
+const decided = (r: Receipt): Decided => ({ receipt: r, receipt_sha256: '5a'.repeat(32), anchored: false, audit_ref: 'sample' })
+
+const ANSWERS: Partial<Record<GatewayFunction, (input: Record<string, unknown>) => unknown>> = {
+  'safe-llm-call': () => ANSWER,
+  scan: () => SCAN,
+  'policy-get': () => ({ policy: POLICY }),
+  decisions: () => ({ decisions: RECEIPTS, next_cursor: null }),
+  history: () => ({ entries: HISTORY, next_cursor: null }),
+  'guard-action': () => decided(RECEIPTS[0]),
+}
+
+export const previewCall: Call = async <T>(fn: GatewayFunction, input: Record<string, unknown>) => {
+  const answer = ANSWERS[fn]
+  if (!answer) throw new Error('This does nothing in the preview. Sign in to use it.')
+  return structuredClone(answer(input)) as T
+}

@@ -1,0 +1,47 @@
+/** Names shared with `contracts/gateway`. Map tails must match `core.rs`. */
+export const CONTRACT_TAIL = 'thrue-gateway'
+export const LLM_HOST = 'api.featherless.ai'
+
+export const MAPS = {
+  secrets: 'tt-secrets',
+  config: 'tt-config',
+  audit: 'tt-audit',
+  events: 'tt-events',
+  policies: 'tt-policies',
+  decisions: 'tt-decisions',
+  decisionIndex: 'tt-decision-index',
+  references: 'tt-references',
+  spend: 'tt-spend',
+  sanctions: 'tt-sanctions',
+} as const
+
+/** Written by the operator, read by the contract. The contract itself may not write them. */
+export const OPERATOR_MAPS: readonly string[] = [MAPS.secrets, MAPS.config, MAPS.sanctions]
+
+/** What a user can call for themselves. `stats` is for the operator only. */
+export const USER_FUNCTIONS = [
+  'safe-llm-call',
+  'scan',
+  'policy-get',
+  'policy-set',
+  'guard-action',
+  'resolve-action',
+  'decisions',
+  'history',
+] as const
+
+/** What a user may hand to an agent. The contract refuses the rest on a delegated call. */
+export const AGENT_FUNCTIONS = ['safe-llm-call', 'scan', 'guard-action'] as const
+
+export type GatewayFunction = (typeof USER_FUNCTIONS)[number] | 'stats'
+export type AgentFunction = (typeof AGENT_FUNCTIONS)[number]
+
+const DID = /^did:t3n:([0-9a-f]{40})$/
+
+export function tenantHex(did: string): string {
+  const hex = DID.exec(did)?.[1]
+  if (!hex) throw new Error('A DID must look like did:t3n:<40 hex characters>')
+  return hex
+}
+
+export const contractName = (tenantDid: string) => `z:${tenantHex(tenantDid)}:${CONTRACT_TAIL}`

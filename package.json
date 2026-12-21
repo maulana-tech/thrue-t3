@@ -1,0 +1,34 @@
+{
+  "name": "thrue-term",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.27.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "node scripts/pnpm.ts --filter @thrue/web dev",
+    "test": "node scripts/pnpm.ts -r --if-present test",
+    "typecheck": "tsc --noEmit",
+    "typecheck:web": "tsc --noEmit -p apps/web",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "build:web": "node scripts/pnpm.ts --filter @thrue/web build",
+    "verify": "node scripts/verify.ts",
+    "contract:fmt": "cargo fmt --manifest-path contracts/gateway/Cargo.toml --check",
+    "contract:lint": "cargo clippy --manifest-path contracts/gateway/Cargo.toml --target-dir contracts/gateway/target/clippy --all-targets -- -D warnings",
+    "contract:test": "cargo test --manifest-path contracts/gateway/Cargo.toml",
+    "contract:build": "cargo build --manifest-path contracts/gateway/Cargo.toml --target-dir contracts/gateway/target/wasm --target wasm32-wasip2 --release",
+    "t3n": "node scripts/t3n.ts"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.8",
+    "@terminal3/t3n-sdk": "5.49.0",
+    "@thrue/ai-guard": "workspace:*",
+    "@thrue/ops-guard": "workspace:*",
+    "@thrue/sec-guard": "workspace:*",
+    "@thrue/t3n": "workspace:*",
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}

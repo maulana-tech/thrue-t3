@@ -1,0 +1,18 @@
+{
+  "name": "@thrue/ai-guard",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./text": "./src/text.ts",
+    "./secrets": "./src/secrets.ts",
+    "./gateway": "./src/gateway.ts"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.12.0",
+    "@thrue/t3n": "workspace:*"
+  }
+}

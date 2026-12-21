@@ -1,0 +1,104 @@
+'use client'
+import { LoaderIcon } from 'lucide-react'
+import { type ComponentProps, type ReactNode, useCallback, useEffect, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { errorText } from '@/lib/text'
+import { cn } from '@/lib/utils'
+
+export const field =
+  'w-full rounded-md border bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring read-only:text-muted-foreground disabled:text-muted-foreground'
+
+export function Field({ label, hint, htmlFor, children }: { label: string; hint?: ReactNode; htmlFor: string; children: ReactNode }) {
+  return (
+    <div className="grid content-start gap-1.5">
+      <label htmlFor={htmlFor} className="text-sm font-medium">
+        {label}
+      </label>
+      {children}
+      {hint && <p className="text-xs leading-relaxed text-muted-foreground">{hint}</p>}
+    </div>
+  )
+}
+
+export const TextInput = ({ className, ...p }: ComponentProps<'input'>) => <input className={cn(field, 'h-9', className)} {...p} />
+export const TextArea = ({ className, ...p }: ComponentProps<'textarea'>) => (
+  <textarea className={cn(field, 'resize-y py-2 leading-relaxed', className)} {...p} />
+)
+
+export function Options<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  disabled,
+}: {
+  label: string
+  value: T
+  options: { value: T; title: string; body: string }[]
+  onChange: (v: T) => void
+  disabled?: boolean
+}) {
+  return (
+    <fieldset className="grid gap-1.5" disabled={disabled}>
+      <legend className="mb-1.5 text-sm font-medium">{label}</legend>
+      <div className="grid gap-2 sm:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]">
+        {options.map(o => (
+          <button
+            key={o.value}
+            type="button"
+            aria-pressed={value === o.value}
+            onClick={() => onChange(o.value)}
+            className={cn(
+              'flex flex-col rounded-lg border p-3 text-left transition-colors disabled:opacity-60',
+              value === o.value ? 'border-primary ring-2 ring-ring' : 'hover:border-ring',
+            )}
+          >
+            <span className="block text-sm font-medium">{o.title}</span>
+            <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">{o.body}</span>
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
+export function Submit({ pending, icon, children, ...p }: ComponentProps<typeof Button> & { pending: boolean; icon: ReactNode }) {
+  return (
+    <Button type="submit" {...p} disabled={pending || p.disabled}>
+      {pending ? <LoaderIcon className="animate-spin" /> : icon}
+      {children}
+    </Button>
+  )
+}
+
+/** One action with its pending state, result and readable error. */
+export function useAction<A extends unknown[], T>(run: (...args: A) => Promise<T>) {
+  const [state, setState] = useState<{ pending: boolean; data?: T; error?: string }>({ pending: false })
+  const start = async (...args: A) => {
+    setState({ pending: true })
+    try {
+      const data = await run(...args)
+      setState({ pending: false, data })
+      return data
+    } catch (e) {
+      setState({ pending: false, error: errorText(e) })
+    }
+  }
+  return { ...state, start }
+}
+
+/** Loads once, and again through `reload`. */
+export function useLoad<T>(load: () => Promise<T>) {
+  const [state, setState] = useState<{ data?: T; error?: string }>({})
+  const reload = useCallback(async () => {
+    try {
+      setState({ data: await load() })
+    } catch (e) {
+      setState({ error: errorText(e) })
+    }
+  }, [load])
+  useEffect(() => {
+    void reload()
+  }, [reload])
+  return { ...state, reload }
+}
