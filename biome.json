@@ -14,6 +14,7 @@
       "!**/.data",
       "!thia-term-main",
       "!my-t3n-app",
+      "!.archify",
       "!PRD.md",
       "!idea.md",
       "!**/target",

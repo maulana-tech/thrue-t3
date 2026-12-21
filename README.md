@@ -10,6 +10,8 @@ Send finance text or code to an LLM without sending the sensitive parts. Thrue-T
 | **ops-guard** | Checks a payment against your allowlist, limits and a sanctions list. An agent can ask; only you can approve.      |
 | **sec-guard** | Scans code for leaked secrets, personal data and risky payment patterns. No model is involved.                     |
 
+ai-guard uses Featherless by default. Users can also bring their own provider (endpoint URL, API key and model name) if it speaks OpenAI's chat format. Their key is sent encrypted with each call and is not stored.
+
 All three write to one history that holds types and counts, never your text.
 
 ## Limits

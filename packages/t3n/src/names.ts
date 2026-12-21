@@ -1,5 +1,6 @@
 /** Names shared with `contracts/gateway`. Map tails must match `core.rs`. */
 export const CONTRACT_TAIL = 'thrue-gateway'
+/** The operator's provider, used when a caller brings none. */
 export const LLM_HOST = 'api.featherless.ai'
 
 export const MAPS = {
