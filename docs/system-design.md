@@ -19,7 +19,8 @@ One T3N contract, `z:<tenant>:thrue-gateway` (`contracts/gateway`), holds all th
 browser ──encrypted for the enclave──▶ /api/t3n relay ──▶ T3N node ──▶ contract in the enclave
                                         (cannot read it)                 │ redact, check for leaks
                                                                          ▼
-                                                              api.featherless.ai (placeholders only)
+                                                              api.featherless.ai, or the user's own provider
+                                                              (placeholders only)
                                                                          │
 browser ◀──encrypted──────────────────────────────────────── restore ◀──┘ write audit entry
 ```
@@ -34,7 +35,7 @@ browser ◀──encrypted──────────────────
 | Party             | Sees                                                                                    |
 | ----------------- | --------------------------------------------------------------------------------------- |
 | Enclave           | everything, for the length of one call                                                  |
-| LLM provider      | the text with placeholders, and **anything the detectors missed**                       |
+| LLM provider      | the text with placeholders, and **anything the detectors missed**; its own API key      |
 | Our web server    | encrypted traffic, timing, sizes, IP addresses                                          |
 | T3N node operator | that a DID called a contract, credits, activity labels (guard, preset, outcome, counts) |
 | Us, as tenant     | sealed key, settings and stored rows, because T3N lets an owner access their own maps   |
@@ -44,6 +45,11 @@ Stored rows hold types, counts and codes, never input text. The exception is ops
 ## ai-guard
 
 - Detects credentials, seed phrases, IBAN, cards, 16-digit ids, accounts, wallets, e-mail, phone, amounts and the caller's own terms. Names and companies are **not** detected; pass them as `redact_terms`.
+- The default provider is Featherless with the operator's sealed key. A caller can bring their own instead: `provider: { base_url, api_key, model }`, for any provider with OpenAI's chat format. The contract appends `/chat/completions`.
+- The two never mix. The sealed key only goes to a constant address, an own endpoint needs its own key, and no failure falls back from one to the other.
+- An own API key lives in the memory of the browser tab, travels encrypted with each call, and is not written to a map, log or audit entry. Endpoint and model name are kept in the browser; the history shows the host and the model.
+- An own endpoint must be `https` with a public DNS name: no port, login, query or IP address. T3N also blocks every host the user's permission does not name; connecting a provider adds its host and drops the one before.
+- Redaction is the same for every provider. For own providers only the model name and messages are sent, because models disagree on fields such as `max_tokens`.
 - Amounts are redacted for `invoice` and `payroll`, not for `code-review`. `payroll` is the default because it is the strictest.
 - The call stops, without sending anything, if redaction fails or a detected value is still in the outgoing text.
 - A placeholder inside a link is not restored, so text in the data cannot make the model leak a value through a URL.

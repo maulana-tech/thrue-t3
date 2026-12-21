@@ -1,4 +1,5 @@
 'use client'
+import { parseEndpoint } from '@thrue/ai-guard/gateway'
 import { listPayments } from '@thrue/ops-guard'
 import { history } from '@thrue/t3n/audit'
 import { GavelIcon, MessageSquareLockIcon, RadarIcon, RefreshCwIcon } from 'lucide-react'
@@ -13,13 +14,13 @@ import { Button } from '@/components/ui/button'
 const sum = (counts: { count: number }[]) => counts.reduce((n, c) => n + c.count, 0)
 
 export default function Overview() {
-  const { call, allow, preview, did } = useSession()
+  const { call, allow, preview, did, model } = useSession()
   const load = useCallback(async () => {
     const [audit, payments] = await Promise.all([history(call, { limit: 50 }), listPayments(call, { limit: 50 })])
     return { audit, payments }
   }, [call])
   const { data, error } = useLoad(load)
-  const permission = useAction(allow)
+  const permission = useAction(() => allow(model ? parseEndpoint(model.baseUrl)?.host : undefined))
 
   const entries = data?.audit.entries ?? []
   const waiting = data?.payments.decisions.filter(d => d.decision === 'approval_required').length

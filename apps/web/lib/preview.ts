@@ -31,7 +31,9 @@ export const SAMPLE = {
 }`,
 }
 
-export const previewAgents: AgentAccess[] = [{ did: `did:t3n:${'a1'.repeat(20)}`, functions: ['guard-action'], expires_at: NOW + 21 * DAY }]
+export const previewAgents: AgentAccess[] = [
+  { did: `did:t3n:${'a1'.repeat(20)}`, functions: ['guard-action'], expires_at: NOW + 21 * DAY, hosts: [] },
+]
 
 const receipt = (r: Partial<Receipt> & Pick<Receipt, 'request_id' | 'decision' | 'reason' | 'lines'>): Receipt => ({
   issues: [],

@@ -5,6 +5,7 @@ import {
   agentGrants,
   agentsIn,
   allowAgent,
+  allowModelHost,
   MAPS,
   revokeAgent,
   type Session,
@@ -51,14 +52,40 @@ test('an agent gets exactly the chosen functions and the user keeps their own', 
   const session = { client, did: USER, baseUrl: '' } as unknown as Session
   const now = () => agentsIn(grants, USER, TENANT)
 
-  await allowAgent(session, TENANT, AGENT, ['scan', 'guard-action'], 7)
-  await allowAgent(session, TENANT, AGENT, ['scan'], 7)
+  await allowAgent(session, TENANT, AGENT, ['scan', 'guard-action'], { days: 7 })
+  await allowAgent(session, TENANT, AGENT, ['scan'], { days: 7 })
   assert.deepEqual([now().length, now()[0]!.functions], [1, ['scan']])
   assert.ok(Math.abs(now()[0]!.expires_at! - Date.now() / 1000 - 7 * 86_400) < 5)
   await assert.rejects(allowAgent(session, TENANT, USER, ['scan']))
   await assert.rejects(allowAgent(session, TENANT, 'did:t3n:nope', ['scan']))
   await revokeAgent(session, TENANT, AGENT)
   assert.deepEqual([now(), grants.length], [[], USER_FUNCTIONS.length + 1])
+})
+
+test('the user own provider joins the permission once and replaces the one before', async () => {
+  let grants = selfGrants(USER, TENANT)
+  let writes = 0
+  const client = {
+    getMemberDelegation: async () => ({ grants }),
+    // what T3N does: one row per grantee, contract and function
+    updateMemberDelegation: async (add: typeof grants) => {
+      writes++
+      grants = [...grants.filter(g => !add.some(a => a.function === g.function)), ...add]
+    },
+  }
+  const session = { client, did: USER, baseUrl: '' } as unknown as Session
+  const hosts = () => grants.filter(g => g.function === 'safe-llm-call').map(g => g.allowed_hosts)
+  await allowModelHost(session, TENANT, 'api.featherless.ai')
+  assert.equal(writes, 0)
+  await allowModelHost(session, TENANT, 'api.openai.com')
+  await allowModelHost(session, TENANT, 'api.openai.com')
+  assert.deepEqual([writes, hosts()], [1, [['api.featherless.ai', 'api.openai.com']]])
+  await allowModelHost(session, TENANT, 'openrouter.ai')
+  assert.deepEqual([grants.length, hosts()], [USER_FUNCTIONS.length, [['api.featherless.ai', 'openrouter.ai']]])
+
+  const AGENT = `did:t3n:${'2'.repeat(40)}`
+  const theirs = agentGrants(AGENT, TENANT, ['scan', 'safe-llm-call'], { hosts: ['api.openai.com'] })
+  assert.deepEqual(agentsIn(theirs, USER, TENANT)[0]!.hosts, ['api.featherless.ai', 'api.openai.com'])
 })
 
 test('errors keep the contract code and drop node text', () => {

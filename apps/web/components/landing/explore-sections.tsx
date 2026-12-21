@@ -62,8 +62,8 @@ const PILLARS = [
   ],
   [
     <KeyRound key="i" size={23} />,
-    'A sealed provider key',
-    'The key for the model is only used inside the enclave and is never part of an answer.',
+    'Your model, your key',
+    'Use the built-in model, or bring your own endpoint and key. Your key is used for the call and not stored.',
   ],
   [
     <ScrollText key="i" size={23} />,
@@ -165,7 +165,14 @@ const FAQ = [
     'Not yet. The network does not offer signing to contracts like ours so far. Each receipt has a fingerprint that is tied to the call.',
   ],
   ['Does a clean scan mean my code is safe?', 'No. The scan looks for known patterns. It does not replace a review.'],
-  ['What does it cost?', 'Calls use your own Terminal 3 credits. On the testnet those are free test credits.'],
+  [
+    'Which model answers?',
+    'Featherless by default. You can also enter the endpoint, key and model name of any provider with OpenAI’s chat format. Redaction is the same for all of them.',
+  ],
+  [
+    'What does it cost?',
+    'Calls use your own Terminal 3 credits. On the testnet those are free test credits. With your own model provider, that provider bills you as usual.',
+  ],
 ] as const
 
 export function ExploreSections() {

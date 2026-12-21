@@ -16,7 +16,9 @@ export function gateway(session: Pick<Session, 'client' | 'baseUrl'>, tenantDid:
   }
 }
 
-const rows = (grantee: string, tenantDid: string, functions: readonly string[], days?: number): BoundGrant[] =>
+type RowOptions = { days?: number; hosts?: readonly string[] }
+
+const rows = (grantee: string, tenantDid: string, functions: readonly string[], { days, hosts = [] }: RowOptions = {}): BoundGrant[] =>
   functions.map(
     fn =>
       fanOutGrant<BoundGrant>(
@@ -25,7 +27,7 @@ const rows = (grantee: string, tenantDid: string, functions: readonly string[], 
           contract_id: contractName(tenantDid),
           scopes: [],
           // only the function that calls the model may reach the model
-          ...(fn === 'safe-llm-call' ? { allowed_hosts: [LLM_HOST] } : {}),
+          ...(fn === 'safe-llm-call' ? { allowed_hosts: [...new Set([LLM_HOST, ...hosts])] } : {}),
           ...(days ? { window: validity(days) } : {}),
         },
         [fn],
@@ -38,21 +40,49 @@ function validity(days: number): NonNullable<BoundGrant['window']> {
 }
 
 /** The user allows the gateway to act for them. Needed once per user; T3N lets it expire after 90 days. */
-export const selfGrants = (userDid: string, tenantDid: string) => rows(userDid, tenantDid, USER_FUNCTIONS)
+export const selfGrants = (userDid: string, tenantDid: string, hosts?: readonly string[]) =>
+  rows(userDid, tenantDid, USER_FUNCTIONS, { hosts })
 
 /** The user lets an agent ask for payments, scans or answers. Approving and policy changes stay with the user. */
-export function agentGrants(agentDid: string, tenantDid: string, functions: readonly AgentFunction[] = ['guard-action'], days = 30) {
+export function agentGrants(
+  agentDid: string,
+  tenantDid: string,
+  functions: readonly AgentFunction[] = ['guard-action'],
+  { days = 30, hosts }: RowOptions = {},
+) {
   const refused = functions.filter(f => !AGENT_FUNCTIONS.includes(f))
   if (refused.length) throw new Error(`An agent cannot be given: ${refused.join(', ')}`)
-  return rows(agentDid, tenantDid, functions, days)
+  return rows(agentDid, tenantDid, functions, { days, hosts })
 }
 
-export async function allowGateway(session: Session, tenantDid: string): Promise<void> {
+/** `hosts` are the user's own model providers. T3N replaces a function's row, so hosts left out here are no longer allowed. */
+export async function allowGateway(session: Session, tenantDid: string, hosts?: readonly string[]): Promise<void> {
   try {
-    await session.client.updateMemberDelegation(selfGrants(session.did, tenantDid))
+    await session.client.updateMemberDelegation(selfGrants(session.did, tenantDid, hosts))
   } catch (e) {
     throw toGatewayError(e)
   }
+}
+
+/** Lets the gateway reach the user's own provider. Writes only when the permission does not cover the host yet. */
+export async function allowModelHost(session: Session, tenantDid: string, host: string): Promise<void> {
+  const contract = contractName(tenantDid)
+  let covered: boolean
+  try {
+    const { grants } = await session.client.getMemberDelegation()
+    const now = Date.now() / 1000
+    covered = grants.some(
+      g =>
+        g.grantee === session.did &&
+        g.contract_id === contract &&
+        g.function === 'safe-llm-call' &&
+        g.allowed_hosts?.includes(host) &&
+        (g.window?.valid_until_secs ?? Number.POSITIVE_INFINITY) > now,
+    )
+  } catch (e) {
+    throw toGatewayError(e)
+  }
+  if (!covered) await allowGateway(session, tenantDid, [host])
 }
 
 export type AgentAccess = {
@@ -60,6 +90,8 @@ export type AgentAccess = {
   functions: string[]
   /** Unix seconds; the earliest one if they differ. Null when T3N's own limit applies. */
   expires_at: number | null
+  /** Model providers it may reach. */
+  hosts: string[]
 }
 
 /** Who else may call this gateway for the user, from the user's whole grant list. */
@@ -68,8 +100,9 @@ export function agentsIn(grants: readonly BoundGrant[], userDid: string, tenantD
   const agents = new Map<string, AgentAccess>()
   for (const g of grants) {
     if (g.contract_id !== contract || g.grantee === userDid) continue
-    const a = agents.get(g.grantee) ?? { did: g.grantee, functions: [], expires_at: null }
+    const a = agents.get(g.grantee) ?? { did: g.grantee, functions: [], expires_at: null, hosts: [] }
     a.functions.push(g.function)
+    a.hosts = [...new Set([...a.hosts, ...(g.allowed_hosts ?? [])])]
     const until = g.window?.valid_until_secs
     if (until) a.expires_at = Math.min(a.expires_at ?? until, until)
     agents.set(g.grantee, a)
@@ -102,10 +135,10 @@ export async function allowAgent(
   tenantDid: string,
   agentDid: string,
   functions?: readonly AgentFunction[],
-  days?: number,
+  options?: RowOptions,
 ): Promise<void> {
   tenantHex(agentDid)
-  const grants = agentGrants(agentDid, tenantDid, functions, days)
+  const grants = agentGrants(agentDid, tenantDid, functions, options)
   await revokeAgent(session, tenantDid, agentDid)
   try {
     await session.client.updateMemberDelegation(grants)

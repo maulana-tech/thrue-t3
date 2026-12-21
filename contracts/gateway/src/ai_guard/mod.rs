@@ -9,7 +9,7 @@ use serde_json::json;
 use crate::audit::{counts, entry, record, AuditEntry};
 use crate::core::{caller, check_request_id, check_terms, maps, parse, refuse, reply, Host, Reply, MAX_INPUT};
 use crate::detect::{Options, RULES_VERSION};
-use llm::Preset;
+use llm::{OwnProvider, Preset, Target};
 use redact::{RedactError, Redactor};
 
 pub const MAX_INSTRUCTION: usize = 4 * 1024;
@@ -27,6 +27,9 @@ struct CallInput {
     /// Names and other values the caller wants redacted too.
     #[serde(default)]
     redact_terms: Vec<String>,
+    /// The caller's own provider. Without it the operator's is used.
+    #[serde(default)]
+    provider: Option<OwnProvider>,
 }
 
 pub fn safe_llm_call(h: &impl Host, input: Option<&[u8]>) -> Reply {
@@ -43,13 +46,14 @@ pub fn safe_llm_call(h: &impl Host, input: Option<&[u8]>) -> Reply {
         return Err(refuse("too_large", "input may have 32 KiB and instruction 4 KiB"));
     }
     check_terms(&req.redact_terms)?;
+    let own = req.provider.as_ref().map(Target::own).transpose().map_err(|m| refuse("invalid_provider", m))?;
 
     let mut audit = entry(h, &c, "safe_llm_call");
     audit.preset = Some(preset.name().into());
-    audit.provider = Some(llm::PROVIDER.into());
+    audit.provider = Some(own.as_ref().map_or(llm::PROVIDER, |t| &t.provider).into());
 
     let mut redactor = Redactor::default();
-    let outcome = run(h, &req, preset, &mut redactor, &mut audit);
+    let outcome = run(h, &req, preset, own, &mut redactor, &mut audit);
     let summary = redactor.summary();
     audit.counts = counts(&summary);
     audit.outcome = outcome.as_ref().map_or_else(|code| (*code).to_string(), |_| "ok".to_string());
@@ -84,20 +88,25 @@ pub fn safe_llm_call(h: &impl Host, input: Option<&[u8]>) -> Reply {
 }
 
 /// Redact, then call. Every error returns before raw text could leave, and none falls back to sending it.
-fn run(h: &impl Host, req: &CallInput, preset: Preset, redactor: &mut Redactor, audit: &mut AuditEntry) -> Result<llm::Answer, &'static str> {
+fn run(
+    h: &impl Host,
+    req: &CallInput,
+    preset: Preset,
+    own: Option<Target>,
+    redactor: &mut Redactor,
+    audit: &mut AuditEntry,
+) -> Result<llm::Answer, &'static str> {
     let opts = Options { amounts: preset.amounts(), bare_amounts: preset == Preset::Payroll, wallets: preset.amounts(), terms: &req.redact_terms };
     let masked = redactor.redact(&[&req.instruction, &req.input], &opts).map_err(|e| match e {
         RedactError::TooManyValues => "too_many_values",
         RedactError::Leak => "redaction_failed",
     })?;
-    let config = h.get(maps::CONFIG, "provider").ok().flatten().and_then(|b| llm::parse_config(&b)).ok_or("not_configured")?;
-    audit.model = Some(config.model.clone());
-    let key = h.get(maps::SECRETS, "featherless_api_key").ok().flatten().and_then(|k| String::from_utf8(k).ok()).ok_or("not_configured")?;
-    let key = key.trim();
-    if key.is_empty() || !key.bytes().all(|b| b.is_ascii_graphic()) {
-        return Err("not_configured");
-    }
-    let (code, payload) = h.post_json(llm::URL, key, llm::request_body(&config, preset, &masked[0], &masked[1])).map_err(|e| {
+    let target = match own {
+        Some(t) => t,
+        None => sealed(h).ok_or("not_configured")?,
+    };
+    audit.model = Some(target.model.clone());
+    let (code, payload) = h.post_json(&target.url, &target.key, llm::request_body(&target, preset, &masked[0], &masked[1])).map_err(|e| {
         // the host's text names hosts and grants only, but it is still not passed on
         let denied = ["egress", "allowlist", "grant"].iter().any(|w| e.contains(w));
         if denied {
@@ -109,6 +118,9 @@ fn run(h: &impl Host, req: &CallInput, preset: Preset, redactor: &mut Redactor, 
     match code {
         200 => {}
         401 | 403 => return Err("provider_auth"),
+        402 => return Err("provider_no_credit"),
+        // an unknown model or path, or a field this model does not take
+        400 | 404 | 422 => return Err("provider_rejected"),
         429 => return Err("provider_busy"),
         _ => {
             h.log(&format!("provider answered HTTP {code}"));
@@ -118,4 +130,11 @@ fn run(h: &impl Host, req: &CallInput, preset: Preset, redactor: &mut Redactor, 
     let answer = llm::parse_answer(&payload).ok_or("provider_error")?;
     audit.model_tokens = Some(answer.tokens);
     Ok(answer)
+}
+
+/// The operator's provider. Missing or broken settings mean no call, never another provider.
+fn sealed(h: &impl Host) -> Option<Target> {
+    let config = llm::parse_config(&h.get(maps::CONFIG, "provider").ok()??)?;
+    let key = String::from_utf8(h.get(maps::SECRETS, "featherless_api_key").ok()??).ok()?;
+    Target::sealed(config, &key)
 }

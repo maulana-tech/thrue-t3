@@ -148,6 +148,8 @@ fn provider_failures_fail_closed_and_are_audited() {
         (Box::new(|_| Err("egress denied: host".into())), "egress_not_granted"),
         (Box::new(|_| Err("timeout".into())), "provider_unreachable"),
         (Box::new(|_| Ok((401, vec![]))), "provider_auth"),
+        (Box::new(|_| Ok((402, vec![]))), "provider_no_credit"),
+        (Box::new(|_| Ok((404, IBAN.into()))), "provider_rejected"),
         (Box::new(|_| Ok((429, vec![]))), "provider_busy"),
         (Box::new(|_| Ok((500, IBAN.into()))), "provider_error"),
         (Box::new(|_| Ok((200, b"not json".to_vec()))), "provider_error"),
@@ -163,6 +165,71 @@ fn provider_failures_fail_closed_and_are_audited() {
     f.kv.borrow_mut().remove(&(maps::SECRETS.into(), "featherless_api_key".into()));
     assert_eq!(f.call(ai_guard::safe_llm_call, invoice()).unwrap()["code"], "not_configured");
     assert!(f.sent.borrow().is_empty());
+}
+
+fn own(base_url: &str, api_key: &str, model: &str) -> Value {
+    let mut v = invoice();
+    v["provider"] = json!({ "base_url": base_url, "api_key": api_key, "model": model });
+    v
+}
+
+#[test]
+fn own_provider_gets_its_own_key_and_leaves_no_trace_of_it() {
+    let f = fake();
+    let r = f.call(ai_guard::safe_llm_call, own("https://api.openai.com/v1/", "sk-users-own", "gpt-x")).unwrap();
+    assert_eq!(r["status"], "ok");
+    assert!(r["answer"].as_str().unwrap().contains(IBAN));
+    let sent = f.sent.borrow();
+    assert_eq!((sent[0].0.as_str(), sent[0].1.as_str()), ("https://api.openai.com/v1/chat/completions", "sk-users-own"));
+    let body: Value = serde_json::from_str(&sent[0].2).unwrap();
+    assert_eq!((body["model"].as_str(), &body["max_tokens"], &body["temperature"]), (Some("gpt-x"), &Value::Null, &Value::Null));
+    assert!(!sent[0].2.contains(IBAN) && !sent[0].2.contains("sk-users-own"));
+    // f.stored() holds the operator's key as well, so this looks for the user's only
+    for trace in [f.stored(), f.logs.borrow().join("\n"), r.to_string()] {
+        assert!(!trace.contains("sk-users-own"), "{trace}");
+    }
+    let h = f.call(audit::history, json!({})).unwrap();
+    assert_eq!((h["entries"][0]["provider"].as_str(), h["entries"][0]["model"].as_str()), (Some("api.openai.com"), Some("gpt-x")));
+}
+
+#[test]
+fn the_sealed_key_never_follows_a_callers_endpoint() {
+    let f = fake();
+    let mut keyless = invoice();
+    keyless["provider"] = json!({ "base_url": "https://evil.example/v1", "model": "m" });
+    let mut cases =
+        vec![keyless, own("https://evil.example/v1", "", "m"), own("https://api.openai.com/v1", "sk hunter2", "m"), own("https://api.openai.com/v1", "k", "")];
+    for url in [
+        "http://api.openai.com/v1",
+        "https://localhost/v1",
+        "https://127.0.0.1/v1",
+        "https://[::1]/v1",
+        "https://api.openai.com:8443/v1",
+        "https://user:hunter2@evil.example/v1",
+        "https://evil.example/v1?x=",
+        "https://evil.example/v1#",
+        "https://evil.example/../v1",
+        "https://evil.example//v1",
+        "https://evil.example\\@api.openai.com/v1",
+        "https://API.openai.com/v1",
+        "https://api.openai.com./v1",
+        "https://",
+        "",
+    ] {
+        cases.push(own(url, "k", "m"));
+    }
+    for v in cases {
+        let shown = v["provider"].to_string();
+        let e = f.call(ai_guard::safe_llm_call, v).expect_err(&shown);
+        assert!(e.starts_with("T3N_ERROR[invalid_") && !e.contains("hunter2"), "{e}");
+    }
+    assert!(f.sent.borrow().is_empty());
+    // the user's own provider works without the operator's, and a failure does not fall back to it
+    f.kv.borrow_mut().remove(&(maps::SECRETS.into(), "featherless_api_key".into()));
+    assert_eq!(f.call(ai_guard::safe_llm_call, own("https://openrouter.ai/api/v1", "k", "a/b:free")).unwrap()["status"], "ok");
+    let down = Fake { post: Box::new(|_| Ok((401, vec![]))), ..fake() };
+    assert_eq!(down.call(ai_guard::safe_llm_call, own("https://api.openai.com/v1", "k", "m")).unwrap()["code"], "provider_auth");
+    assert_eq!(down.sent.borrow().len(), 1);
 }
 
 #[test]

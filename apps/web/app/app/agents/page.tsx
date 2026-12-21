@@ -1,5 +1,6 @@
 'use client'
-import { AGENT_FUNCTIONS, type AgentFunction } from '@thrue/t3n/names'
+import { parseEndpoint } from '@thrue/ai-guard/gateway'
+import { AGENT_FUNCTIONS, type AgentFunction, LLM_HOST } from '@thrue/t3n/names'
 import { BotIcon, Trash2Icon } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { Field, field, Submit, TextInput, useAction, useLoad } from '@/components/form'
@@ -23,10 +24,14 @@ export default function AgentsPage() {
   const [agent, setAgent] = useState('')
   const [functions, setFunctions] = useState<AgentFunction[]>(['guard-action'])
   const [days, setDays] = useState(30)
+  const [endpoint, setEndpoint] = useState('')
+  const asks = functions.includes('safe-llm-call')
   const allow = useAction(async () => {
     if (!functions.length) throw new Error('Choose at least one thing the agent may do.')
     if (agent.trim() === did) throw new Error('This is your own DID. Enter the DID of the agent.')
-    await agents.allow(agent.trim(), functions, days)
+    const own = asks && endpoint.trim() ? parseEndpoint(endpoint) : undefined
+    if (own === null) throw new Error('Enter the model endpoint as an address such as https://api.example.com/v1.')
+    await agents.allow(agent.trim(), functions, { days, hosts: own ? [own.host] : [] })
     setAgent('')
     await reload()
   })
@@ -64,6 +69,11 @@ export default function AgentsPage() {
                       </Badge>
                     ))}
                   </div>
+                  {a.hosts.some(h => h !== LLM_HOST) && (
+                    <p className="text-xs break-all text-muted-foreground">
+                      May also reach {a.hosts.filter(h => h !== LLM_HOST).join(', ')}
+                    </p>
+                  )}
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <p className="text-xs text-muted-foreground">
                       {a.expires_at
@@ -113,6 +123,23 @@ export default function AgentsPage() {
                 </label>
               ))}
             </fieldset>
+            {asks && (
+              <Field
+                label="Own model endpoint (optional)"
+                htmlFor="agent-endpoint"
+                hint="Only if the agent brings its own provider and key. The built-in model is always allowed."
+              >
+                <TextInput
+                  id="agent-endpoint"
+                  inputMode="url"
+                  placeholder="https://api.example.com/v1"
+                  className="font-mono text-xs"
+                  readOnly={preview}
+                  value={endpoint}
+                  onChange={e => setEndpoint(e.target.value)}
+                />
+              </Field>
+            )}
             <Field label="For" htmlFor="days">
               <select
                 id="days"

@@ -4,6 +4,7 @@ import { SendIcon } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { Counts } from '@/components/audit-table'
 import { Field, Options, Submit, TextArea, TextInput, useAction } from '@/components/form'
+import { ModelPicker } from '@/components/model-picker'
 import { Banner, Card, Empty, PageHeader } from '@/components/pieces'
 import { useSession } from '@/components/session'
 import { SAMPLE } from '@/lib/preview'
@@ -22,12 +23,17 @@ const splitTerms = (s: string) =>
     .filter(Boolean)
 
 export default function AskPage() {
-  const { call, preview } = useSession()
+  const { call, preview, model } = useSession()
   const [instruction, setInstruction] = useState(preview ? SAMPLE.instruction : '')
   const [input, setInput] = useState(preview ? SAMPLE.input : '')
   const [terms, setTerms] = useState(preview ? SAMPLE.terms : '')
   const [preset, setPreset] = useState<Preset>(preview ? 'invoice' : 'payroll')
-  const { pending, data, error, start } = useAction(() => ask(call, { instruction, input, preset, redactTerms: splitTerms(terms) }))
+  const { pending, data, error, start } = useAction(async () => {
+    // the button is off then too; falling back to the built-in model would send the text to someone the user did not choose
+    if (model && !model.apiKey) throw new Error('Connect your provider first, or choose the built-in model.')
+    const provider = model?.apiKey ? { ...model, apiKey: model.apiKey } : undefined
+    return ask(call, { instruction, input, preset, provider, redactTerms: splitTerms(terms) })
+  })
   const submit = (e: FormEvent) => {
     e.preventDefault()
     void start()
@@ -38,35 +44,41 @@ export default function AskPage() {
         The enclave replaces sensitive values, asks the model, then puts the values back into the answer.
       </PageHeader>
       <div className="grid items-start gap-6 xl:grid-cols-2">
-        <Card title="Your text">
-          <form onSubmit={submit} className="grid gap-5">
-            <Options label="Kind of text" value={preset} options={PRESETS} onChange={setPreset} disabled={preview} />
-            <Field label="Task" htmlFor="instruction">
-              <TextInput
-                id="instruction"
-                required
-                maxLength={4000}
-                readOnly={preview}
-                value={instruction}
-                onChange={e => setInstruction(e.target.value)}
-                placeholder="Summarise this e-mail"
-              />
-            </Field>
-            <Field label="Text or code" htmlFor="input" hint="Up to 32 KiB.">
-              <TextArea id="input" required rows={9} readOnly={preview} value={input} onChange={e => setInput(e.target.value)} />
-            </Field>
-            <Field
-              label="Also hide"
-              htmlFor="terms"
-              hint="Names of people and companies are not recognised on their own. List them here, separated by commas."
-            >
-              <TextInput id="terms" readOnly={preview} value={terms} onChange={e => setTerms(e.target.value)} />
-            </Field>
-            <Submit pending={pending} icon={<SendIcon />} className="justify-self-start">
-              Ask
-            </Submit>
-          </form>
-        </Card>
+        <div className="grid gap-6">
+          <ModelPicker />
+          <Card title="Your text">
+            <form onSubmit={submit} className="grid gap-5">
+              <Options label="Kind of text" value={preset} options={PRESETS} onChange={setPreset} disabled={preview} />
+              <Field label="Task" htmlFor="instruction">
+                <TextInput
+                  id="instruction"
+                  required
+                  maxLength={4000}
+                  readOnly={preview}
+                  value={instruction}
+                  onChange={e => setInstruction(e.target.value)}
+                  placeholder="Summarise this e-mail"
+                />
+              </Field>
+              <Field label="Text or code" htmlFor="input" hint="Up to 32 KiB.">
+                <TextArea id="input" required rows={9} readOnly={preview} value={input} onChange={e => setInput(e.target.value)} />
+              </Field>
+              <Field
+                label="Also hide"
+                htmlFor="terms"
+                hint="Names of people and companies are not recognised on their own. List them here, separated by commas."
+              >
+                <TextInput id="terms" readOnly={preview} value={terms} onChange={e => setTerms(e.target.value)} />
+              </Field>
+              <Submit pending={pending} disabled={!!model && !model.apiKey} icon={<SendIcon />} className="justify-self-start">
+                Ask
+              </Submit>
+              {model && !model.apiKey && (
+                <p className="text-xs text-muted-foreground">Connect your provider above first, or choose the built-in model.</p>
+              )}
+            </form>
+          </Card>
+        </div>
         <Card title="Answer">
           {error ? (
             <Banner tone="bad" role="alert">

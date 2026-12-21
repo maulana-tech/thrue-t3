@@ -51,7 +51,12 @@ export function AuditTable({ entries }: { entries: AuditEntry[] | undefined }) {
         {entries.map(e => (
           <TableRow key={e.audit_ref}>
             <TableCell className="whitespace-nowrap text-muted-foreground">{formatTime(e.at)}</TableCell>
-            <TableCell className="whitespace-nowrap">{ACTION[e.action] ?? e.action}</TableCell>
+            <TableCell>
+              <span className="whitespace-nowrap">{ACTION[e.action] ?? e.action}</span>
+              {e.provider && (
+                <span className="block text-xs break-all text-muted-foreground">{[e.provider, e.model].filter(Boolean).join(' · ')}</span>
+              )}
+            </TableCell>
             <TableCell>
               <Badge tone={TONE[e.outcome] ?? 'bad'}>{label(e.outcome)}</Badge>
             </TableCell>
