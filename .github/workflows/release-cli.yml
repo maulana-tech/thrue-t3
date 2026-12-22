@@ -1,0 +1,51 @@
+# Builds the thrue-scan npm package. It publishes only when the NPM_TOKEN secret is set and packages/scan-cli is no
+# longer marked private: until then the tarball is kept as a workflow artifact.
+name: Release thrue-scan
+
+on:
+  push:
+    tags: ["thrue-scan-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: corepack enable
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - run: pnpm install --frozen-lockfile
+      - name: Build the engine from the contract's rules
+        run: pnpm --filter thrue-scan build:engine
+      - run: pnpm --filter thrue-scan test
+      - name: The tag matches the package version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version=$(node -p "require('./packages/scan-cli/package.json').version")
+          test "${GITHUB_REF_NAME}" = "thrue-scan-v${version}" || { echo "tag ${GITHUB_REF_NAME} does not match ${version}"; exit 1; }
+      - name: Pack
+        run: pnpm --filter thrue-scan pack --pack-destination "$RUNNER_TEMP/pack"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: thrue-scan
+          path: ${{ runner.temp }}/pack/*.tgz
+      - name: Publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ]; then echo "NPM_TOKEN is not set: not publishing"; exit 0; fi
+          if [ "$(node -p "require('./packages/scan-cli/package.json').private === true")" = true ]; then
+            echo "packages/scan-cli is private: not publishing"; exit 0
+          fi
+          npm publish "$RUNNER_TEMP"/pack/thrue-scan-*.tgz --provenance --access public

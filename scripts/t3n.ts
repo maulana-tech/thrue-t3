@@ -2,6 +2,8 @@
 //   pnpm t3n deploy              register contracts/gateway and set up its maps (repeat it after a failure)
 //   pnpm t3n seal [model]        store FEATHERLESS_API_KEY and the model in the enclave's private maps
 //   pnpm t3n sanctions <file>    publish the sanctions list: one address per line, # for comments
+//   pnpm t3n sponsor <did> [hosts]  let this agent (the web server's) act for the app's own users, and reach the model
+//                                   host and any extra hosts (comma separated) for them. Run again within 89 days.
 //   pnpm t3n smoke               run all three guards once with invented data (spends credits)
 //   pnpm t3n stats               write public usage totals to apps/web/public/t3n-usage.json
 //   pnpm t3n balance             show the tenant's available T3N credits
@@ -13,7 +15,19 @@ import { formatTokens, TenantClient } from '@terminal3/t3n-sdk'
 import { ask } from '@thrue/ai-guard/gateway'
 import { getPolicy, requestPayment, setPolicy } from '@thrue/ops-guard'
 import { scan } from '@thrue/sec-guard'
-import { allEvents, allowGateway, CONTRACT_TAIL, connect, gateway, MAPS, newRequestId, OPERATOR_MAPS, summarise } from '@thrue/t3n'
+import {
+  allEvents,
+  allowAgent,
+  allowGateway,
+  CONTRACT_TAIL,
+  connect,
+  gateway,
+  LLM_HOST,
+  MAPS,
+  newRequestId,
+  OPERATOR_MAPS,
+  summarise,
+} from '@thrue/t3n'
 
 const path = (p: string) => fileURLToPath(new URL(`../${p}`, import.meta.url))
 const WASM = path('contracts/gateway/target/wasm/wasm32-wasip2/release/thrue_gateway.wasm')
@@ -98,6 +112,21 @@ async function sanctions(file?: string) {
   line(`Published ${addresses.length} addresses as ${version}`)
 }
 
+async function sponsor(did?: string, hosts?: string) {
+  if (!did || !/^did:t3n:[0-9a-f]{40}$/.test(did)) throw new Error('Usage: pnpm t3n sponsor did:t3n:<40 hex>')
+  const { session, tenant } = await operator()
+  await tenant.maps.entrySet(MAPS.config, 'sponsor', JSON.stringify({ did }))
+  // an agent's API key cannot write a grant for itself, so the operator grants it the model hosts
+  const extra = (hosts ?? '')
+    .split(',')
+    .map(h => h.trim())
+    .filter(Boolean)
+  await allowAgent(session, session.did, did, ['safe-llm-call'], { days: 89, hosts: extra })
+  line(
+    `${did} may now act for the app's own users and reach ${[LLM_HOST, ...extra].join(', ')} until ${new Date(Date.now() + 89 * 86_400_000).toISOString().slice(0, 10)}`,
+  )
+}
+
 async function smoke() {
   const { session, call } = await operator()
   const before = await session.client.getBalance()
@@ -143,15 +172,15 @@ async function balance() {
   line(`${formatTokens(b.available)} credits available (reserved ${formatTokens(b.reserved)})`)
 }
 
-const commands: Record<string, (arg?: string) => Promise<void>> = { deploy, seal, sanctions, smoke, stats, balance }
-const [name = '', arg] = process.argv.slice(2)
+const commands: Record<string, (arg?: string, more?: string) => Promise<void>> = { deploy, seal, sanctions, sponsor, smoke, stats, balance }
+const [name = '', arg, more] = process.argv.slice(2)
 const command = Object.hasOwn(commands, name) ? commands[name] : undefined
 if (!command) {
   line(`Usage: pnpm t3n <${Object.keys(commands).join('|')}>`)
   process.exit(1)
 }
 try {
-  await command(arg)
+  await command(arg, more)
   process.exit(0)
 } catch (e) {
   process.stderr.write(`${e instanceof Error ? e.message : 'Failed'}\n`)

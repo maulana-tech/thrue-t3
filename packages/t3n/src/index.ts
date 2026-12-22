@@ -1,5 +1,6 @@
 export * from './audit.ts'
 export * from './call.ts'
+export * from './eth-sign.ts'
 export * from './gateway.ts'
 export * from './names.ts'
 export * from './session.ts'

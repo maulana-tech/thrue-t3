@@ -14,6 +14,7 @@ export const MAPS = {
   references: 'tt-references',
   spend: 'tt-spend',
   sanctions: 'tt-sanctions',
+  schedules: 'tt-schedules',
 } as const
 
 /** Written by the operator, read by the contract. The contract itself may not write them. */
@@ -28,13 +29,20 @@ export const USER_FUNCTIONS = [
   'guard-action',
   'resolve-action',
   'decisions',
+  'schedule-set',
+  'schedule-list',
+  'schedule-delete',
+  'run-due',
   'history',
 ] as const
 
 /** What a user may hand to an agent. The contract refuses the rest on a delegated call. */
-export const AGENT_FUNCTIONS = ['safe-llm-call', 'scan', 'guard-action'] as const
+export const AGENT_FUNCTIONS = ['safe-llm-call', 'scan', 'guard-action', 'run-due'] as const
 
-export type GatewayFunction = (typeof USER_FUNCTIONS)[number] | 'stats'
+/** What the operator's own server may call for a user who signed in to this app (sponsored). */
+export const SPONSORED_FUNCTIONS = USER_FUNCTIONS
+
+export type GatewayFunction = (typeof USER_FUNCTIONS)[number] | 'stats' | 'due-users'
 export type AgentFunction = (typeof AGENT_FUNCTIONS)[number]
 
 const DID = /^did:t3n:([0-9a-f]{40})$/

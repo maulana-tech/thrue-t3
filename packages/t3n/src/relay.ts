@@ -16,7 +16,7 @@ const refuse = (status: number, error: string) => Response.json({ error }, { sta
 
 export type RelayOptions = { nodeUrl: string; fetch?: typeof fetch; timeoutMs?: number }
 
-export async function relay(request: Request, path: string, { nodeUrl, fetch: send = fetch, timeoutMs = 60_000 }: RelayOptions) {
+export async function relay(request: Request, path: string, { nodeUrl, fetch: send = fetch, timeoutMs = 90_000 }: RelayOptions) {
   if (!ROUTES[request.method]?.includes(path)) return refuse(404, 'not_found')
   const site = request.headers.get('sec-fetch-site')
   if (site && site !== 'same-origin') return refuse(403, 'cross_origin')

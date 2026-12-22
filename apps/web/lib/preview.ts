@@ -120,14 +120,29 @@ const ANSWER: AskResult = {
 
 const SCAN: ScanResult = {
   findings: [
-    { line: 2, type: 'EMAIL', severity: 'medium', message: 'Personal data: e-mail address', redactedExcerpt: '//…[EMAIL]' },
-    { line: 3, type: 'API_KEY', severity: 'critical', message: 'API key', redactedExcerpt: 'string key = "[API_KEY]";' },
+    {
+      line: 2,
+      type: 'EMAIL',
+      severity: 'medium',
+      message: 'Personal data: e-mail address',
+      redactedExcerpt: '//…[EMAIL]',
+      fingerprint: '3f1a0c9e5b7d2e41',
+    },
+    {
+      line: 3,
+      type: 'API_KEY',
+      severity: 'critical',
+      message: 'API key',
+      redactedExcerpt: 'string key = "[API_KEY]";',
+      fingerprint: '8c2d4e6f1a3b5c70',
+    },
     {
       line: 5,
       type: 'MISSING_ACCESS_CONTROL',
       severity: 'high',
       message: 'Privileged function with no visible caller check',
       redactedExcerpt: 'function withdraw(uint a) external {',
+      fingerprint: '5e7a9c1b3d2f4a68',
     },
     {
       line: 6,
@@ -135,6 +150,7 @@ const SCAN: ScanResult = {
       severity: 'high',
       message: 'Funds are sent to an address written in the code',
       redactedExcerpt: 'payable([WALLET]).transfer(a);',
+      fingerprint: 'a1c3e5b7d9f20486',
     },
     {
       line: 10,
@@ -142,9 +158,12 @@ const SCAN: ScanResult = {
       severity: 'high',
       message: 'Unlimited token approval; approve the exact amount instead',
       redactedExcerpt: 'token.approve(router, type(uint256).max);',
+      fingerprint: '70b2d4f6a8c1e3b5',
     },
   ],
   truncated: false,
+  ignored: 0,
+  files: 1,
   scanned_rules_version: RULES,
   audit_ref: 'sample-audit-0004',
 }
@@ -199,6 +218,33 @@ const ANSWERS: Partial<Record<GatewayFunction, (input: Record<string, unknown>) 
   decisions: () => ({ decisions: RECEIPTS, next_cursor: null }),
   history: () => ({ entries: HISTORY, next_cursor: null }),
   'guard-action': () => decided(RECEIPTS[0]),
+  'schedule-list': () => ({
+    now: NOW,
+    schedules: [
+      {
+        id: 'hosting-a1b2',
+        name: 'Cloud hosting',
+        purpose: 'vendor',
+        currency: 'USD',
+        lines: [{ counterparty: 'cloud-hosting', amount_minor: 4900 }],
+        every: 'monthly',
+        day_of_month: 1,
+        next_at: NOW + 9 * DAY,
+        end_at: null,
+        paused: false,
+        runs: 3,
+        last_run: {
+          at: NOW - 21 * DAY,
+          due_at: NOW - 21 * DAY,
+          request_id: 'sch-hosting-a1b2-1',
+          decision: 'allowed',
+          reason: 'within_policy',
+        },
+        created_at: NOW - 90 * DAY,
+        updated_at: NOW - 21 * DAY,
+      },
+    ],
+  }),
 }
 
 export const previewCall: Call = async <T>(fn: GatewayFunction, input: Record<string, unknown>) => {

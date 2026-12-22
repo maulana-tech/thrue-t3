@@ -1,0 +1,21 @@
+[package]
+name = "thrue-scan-engine"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# The sec-guard rules as a plain WebAssembly module for the `thrue-scan` CLI: the same code as in the enclave.
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+thrue-gateway = { path = "../gateway", default-features = false }
+serde = { version = "1.0", default-features = false, features = ["derive", "alloc"] }
+serde_json = { version = "1.0", default-features = false, features = ["alloc"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

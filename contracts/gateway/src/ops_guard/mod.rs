@@ -8,7 +8,9 @@ use sha2::{Digest, Sha256};
 
 use crate::audit::{entry, page, record, PageInput};
 use crate::core::{caller, check_request_id, maps, owner, parse, read, refuse, reply, storage, write, Caller, Host, Reply};
-use rules::{Decision, Issue, Line, Policy, Purpose, Rules, Sanctions};
+use rules::{AgentCall, Decision, Issue, Line, Policy, Purpose, Rules, Sanctions};
+
+pub mod schedule;
 
 fn load_policy(h: &impl Host, subject: &str) -> Result<Option<Policy>, String> {
     let Some(bytes) = read(h, maps::POLICIES, &format!("{subject}:current"))? else { return Ok(None) };
@@ -48,19 +50,19 @@ pub const MAX_LINES: usize = 100;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct GuardInput {
-    request_id: String,
-    purpose: Purpose,
+pub(crate) struct GuardInput {
+    pub(crate) request_id: String,
+    pub(crate) purpose: Purpose,
     /// Invoice number or payroll period; the same one is not paid twice.
     #[serde(default)]
-    reference: Option<String>,
-    currency: String,
+    pub(crate) reference: Option<String>,
+    pub(crate) currency: String,
     /// One line, or one per employee for payroll.
-    lines: Vec<Line>,
+    pub(crate) lines: Vec<Line>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
-struct Receipt {
+pub(crate) struct Receipt {
     request_id: String,
     decision: Decision,
     reason: String,
@@ -92,7 +94,7 @@ impl Receipt {
     }
 }
 
-fn check_payment(mut req: GuardInput) -> Result<GuardInput, String> {
+pub(crate) fn check_payment(mut req: GuardInput) -> Result<GuardInput, String> {
     check_request_id(&req.request_id)?;
     req.reference = req.reference.map(|r| r.trim().to_string()).filter(|r| !r.is_empty());
     let max_lines = if req.purpose == Purpose::Payroll { MAX_LINES } else { 1 };
@@ -119,6 +121,16 @@ fn check_payment(mut req: GuardInput) -> Result<GuardInput, String> {
 
 fn spend_key(subject: &str, now: u64, currency: &str) -> String {
     format!("{subject}:{}:{currency}", now / 86_400)
+}
+
+/// What one agent got allowed or approved today.
+fn agent_spend_key(subject: &str, now: u64, currency: &str, agent_hex: &str) -> String {
+    format!("{subject}:{}:{currency}:agent:{agent_hex}", now / 86_400)
+}
+
+/// The agent behind a request, or None when the owner made it.
+fn agent_of(c: &Caller) -> Option<String> {
+    c.delegated.then(|| c.actor.clone())
 }
 
 fn load<T: DeserializeOwned>(h: &impl Host, map: &str, key: &str) -> Result<Option<T>, String> {
@@ -167,17 +179,31 @@ fn record_decision(h: &impl Host, c: &Caller, action: &str, r: &Receipt) -> Resu
 pub fn guard_action(h: &impl Host, input: Option<&[u8]>) -> Reply {
     let c = caller(h)?;
     let req = check_payment(parse(input)?)?;
+    let (receipt, audit_ref) = guard(h, &c, req)?;
+    receipt_reply(h, &receipt, audit_ref)
+}
+
+/// The decision itself, shared by guard-action and the scheduler. The audit reference is None for a repeated request.
+pub(crate) fn guard(h: &impl Host, c: &Caller, req: GuardInput) -> Result<(Receipt, Option<String>), String> {
     let key = format!("{}:{}", c.subject, req.request_id);
     if let Some(r) = load::<Receipt>(h, maps::DECISIONS, &key)? {
         let same = r.purpose == req.purpose && r.reference == req.reference && r.currency == req.currency && r.lines == req.lines;
-        return if same { receipt_reply(h, &r, None) } else { Err(refuse("request_id_reused", "this request_id belongs to another payment")) };
+        return if same { Ok((r, None)) } else { Err(refuse("request_id_reused", "this request_id belongs to another payment")) };
     }
     let now = h.now();
     let policy = load_policy(h, &c.subject)?;
     let sanctions: Option<Sanctions> = load(h, maps::SANCTIONS, "current")?;
     let day = spend_key(&c.subject, now, &req.currency);
     let spent: u64 = load(h, maps::SPEND, &day)?.unwrap_or(0);
-    let mut verdict = rules::decide(policy.as_ref(), sanctions.as_ref(), &req.currency, &req.lines, spent);
+    let agent = agent_of(c);
+    let agent_day = agent.as_ref().map(|a| agent_spend_key(&c.subject, now, &req.currency, a));
+    let agent_spent: u64 = match &agent_day {
+        Some(k) => load(h, maps::SPEND, k)?.unwrap_or(0),
+        None => 0,
+    };
+    let agent_did = agent.as_ref().map(|a| format!("did:t3n:{a}"));
+    let call = agent_did.as_deref().map(|did| AgentCall { did, spent: agent_spent });
+    let mut verdict = rules::decide_for(policy.as_ref(), sanctions.as_ref(), &req.currency, &req.lines, spent, call);
     let reference = reference_key(&c.subject, &req);
     if let (Some(k), true) = (&reference, verdict.decision != Decision::Denied) {
         if let Some(holder) = load::<String>(h, maps::REFERENCES, k)? {
@@ -191,6 +217,9 @@ pub fn guard_action(h: &impl Host, input: Option<&[u8]>) -> Reply {
     let total = rules::total(&req.lines);
     if verdict.decision == Decision::Allowed {
         write(h, maps::SPEND, &day, &(spent + total))?;
+        if let Some(k) = &agent_day {
+            write(h, maps::SPEND, k, &(agent_spent + total))?;
+        }
     }
     if let (Some(k), true) = (&reference, verdict.decision != Decision::Denied) {
         write(h, maps::REFERENCES, k, &req.request_id)?;
@@ -214,8 +243,8 @@ pub fn guard_action(h: &impl Host, input: Option<&[u8]>) -> Reply {
     };
     write(h, maps::DECISIONS, &key, &receipt)?;
     write(h, maps::DECISION_INDEX, &format!("{}:{:016x}-{}", c.subject, u64::MAX - h.seq(), receipt.request_id), &receipt.request_id)?;
-    let audit_ref = record_decision(h, &c, "guard_action", &receipt)?;
-    receipt_reply(h, &receipt, Some(audit_ref))
+    let audit_ref = record_decision(h, c, "guard_action", &receipt)?;
+    Ok((receipt, Some(audit_ref)))
 }
 
 #[derive(Deserialize)]
@@ -245,7 +274,19 @@ pub fn resolve_action(h: &impl Host, input: Option<&[u8]>) -> Reply {
         let sanctions: Option<Sanctions> = load(h, maps::SANCTIONS, "current")?;
         let day = spend_key(&c.subject, now, &r.currency);
         let spent: u64 = load(h, maps::SPEND, &day)?.unwrap_or(0);
-        let verdict = rules::decide(policy.as_ref(), sanctions.as_ref(), &r.currency, &r.lines, spent);
+        // an agent's request still has to fit the agent's own limits when it is approved
+        let agent = r.requested_by.strip_prefix("did:t3n:").filter(|a| *a != c.subject).map(str::to_string);
+        let agent_day = agent.as_ref().map(|a| agent_spend_key(&c.subject, now, &r.currency, a));
+        let agent_spent: u64 = match &agent_day {
+            Some(k) => load(h, maps::SPEND, k)?.unwrap_or(0),
+            None => 0,
+        };
+        let call = agent.as_ref().map(|_| AgentCall { did: &r.requested_by, spent: agent_spent });
+        let mut verdict = rules::decide_for(policy.as_ref(), sanctions.as_ref(), &r.currency, &r.lines, spent, call);
+        // the owner approving is the approval the rules asked for
+        if verdict.decision == Decision::ApprovalRequired {
+            verdict.decision = Decision::Allowed;
+        }
         r.policy_version = policy.map_or(0, |p| p.version);
         r.screening_version = sanctions.map(|s| s.version);
         r.issues = verdict.issues;
@@ -253,6 +294,9 @@ pub fn resolve_action(h: &impl Host, input: Option<&[u8]>) -> Reply {
             (Decision::Denied, verdict.reason)
         } else {
             write(h, maps::SPEND, &day, &(spent + r.total_minor))?;
+            if let Some(k) = &agent_day {
+                write(h, maps::SPEND, k, &(agent_spent + r.total_minor))?;
+            }
             (Decision::Approved, "approved_by_owner")
         }
     };

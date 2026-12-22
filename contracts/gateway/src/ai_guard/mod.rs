@@ -96,7 +96,7 @@ fn run(
     redactor: &mut Redactor,
     audit: &mut AuditEntry,
 ) -> Result<llm::Answer, &'static str> {
-    let opts = Options { amounts: preset.amounts(), bare_amounts: preset == Preset::Payroll, wallets: preset.amounts(), terms: &req.redact_terms };
+    let opts = Options { amounts: preset.amounts(), bare_amounts: preset == Preset::Payroll, wallets: preset.amounts(), terms: &req.redact_terms, code: false };
     let masked = redactor.redact(&[&req.instruction, &req.input], &opts).map_err(|e| match e {
         RedactError::TooManyValues => "too_many_values",
         RedactError::Leak => "redaction_failed",

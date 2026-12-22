@@ -1,7 +1,7 @@
 use thrue_gateway::ai_guard::redact::Redactor;
 use thrue_gateway::detect::{detect, Kind, Options};
 
-const PAYROLL: Options = Options { amounts: true, bare_amounts: true, wallets: true, terms: &[] };
+const PAYROLL: Options = Options { amounts: true, bare_amounts: true, wallets: true, terms: &[], code: false };
 
 fn kinds(text: &str, opts: &Options) -> Vec<(Kind, String)> {
     detect(text, opts).into_iter().map(|s| (s.kind, text[s.start..s.end].to_string())).collect()

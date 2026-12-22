@@ -395,3 +395,226 @@ fn a_scan_leaves_no_personal_data_behind() {
     }
     assert!(f.sent.borrow().is_empty(), "a scan calls nobody");
 }
+
+#[test]
+fn several_files_and_an_ignore_list() {
+    let f = fake();
+    let files = json!([
+        { "path": "src/a.ts", "code": "const key = 'ghp_a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6'" },
+        { "path": "test/fixture.ts", "code": "const fake = 'ghp_a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6'" },
+    ]);
+    let r = f.call(sec_guard::scan_code, json!({ "request_id": "scan-0001", "files": files })).unwrap();
+    let found = r["findings"].as_array().unwrap();
+    assert_eq!(found.iter().map(|x| x["path"].as_str().unwrap()).collect::<Vec<_>>(), ["src/a.ts", "test/fixture.ts"]);
+    assert_ne!(found[0]["fingerprint"], found[1]["fingerprint"], "the path is part of the fingerprint");
+    assert!(!r.to_string().contains("a1B2c3"), "no value in the reply");
+
+    let skip = found[1]["fingerprint"].clone();
+    let r = f.call(sec_guard::scan_code, json!({ "request_id": "scan-0002", "files": files, "ignore": [skip] })).unwrap();
+    assert_eq!((r["findings"].as_array().unwrap().len(), r["ignored"].as_u64()), (1, Some(1)));
+
+    for bad in [
+        json!({ "request_id": "scan-0003", "code": "x", "files": files }),
+        json!({ "request_id": "scan-0004", "files": files, "ignore": ["nothex"] }),
+        json!({ "request_id": "scan-0005", "files": [{ "path": "a\nb", "code": "x" }] }),
+        json!({ "request_id": "scan-0006", "files": [{ "path": "a", "code": "x".repeat(33 * 1024) }] }),
+    ] {
+        assert!(f.call(sec_guard::scan_code, bad).is_err());
+    }
+}
+
+#[test]
+fn counterparty_and_agent_limits() {
+    let f = fake();
+    let agent = format!("did:t3n:{}", "aa".repeat(20));
+    let mut r = rules();
+    r["counterparty_limits"] = json!([{ "counterparty": " 0xB ", "currency": "USDC", "max_per_payment": 40 }]);
+    r["agent_limits"] = json!([{ "agent": agent.to_uppercase().replace("DID:T3N:", "did:t3n:"), "currency": "USDC", "max_per_payment": 60, "daily_max": 100 }]);
+    let stored = f.policy(0, r.clone()).unwrap();
+    assert_eq!(stored["policy"]["rules"]["counterparty_limits"][0]["counterparty"], "0xb", "normalised like the allowlist");
+    assert_eq!(stored["policy"]["rules"]["agent_limits"][0]["agent"], agent);
+
+    assert_eq!(verdict(&f.pay("cp-000001", "0xb", 41)), ("denied", "above_counterparty_limit"));
+    assert_eq!(f.pay("cp-000002", "0xb", 40)["decision"], "allowed");
+    assert_eq!(f.pay("cp-000003", "0xa", 90)["decision"], "allowed", "the cap is for 0xb only");
+
+    f.agent.set(true);
+    assert_eq!(verdict(&f.pay("ag-000001", "0xa", 61)), ("denied", "above_agent_limit"));
+    assert_eq!(f.pay("ag-000002", "0xa", 60)["decision"], "allowed");
+    assert_eq!(verdict(&f.pay("ag-000003", "0xa", 50)), ("denied", "agent_daily_limit"));
+    f.agent.set(false);
+    assert_eq!(f.pay("ow-000001", "0xa", 50)["decision"], "allowed", "the owner is not bound by the agent's limit");
+
+    // every agent request waits, and approving it still respects the agent's own limits
+    r["agents_need_approval"] = json!(true);
+    f.policy(1, r.clone()).unwrap();
+    f.now.set(f.now.get() + 86_400);
+    f.agent.set(true);
+    assert_eq!(verdict(&f.pay("ag-000004", "0xa", 50)), ("approval_required", "agent_needs_approval"));
+    assert_eq!(f.pay("ag-000005", "0xa", 60)["decision"], "approval_required");
+    f.agent.set(false);
+    let resolve = |id: &str| f.call(ops_guard::resolve_action, json!({ "request_id": id, "approve": true })).unwrap()["receipt"].clone();
+    assert_eq!(resolve("ag-000004")["decision"], "approved");
+    assert_eq!(verdict(&resolve("ag-000005")), ("denied", "agent_daily_limit"));
+
+    for bad in [
+        json!([{ "agent": "did:t3n:xyz", "currency": "USDC", "max_per_payment": 1, "daily_max": 1 }]),
+        json!([{ "agent": agent, "currency": "USDC", "max_per_payment": 1, "daily_max": 1 }, { "agent": agent, "currency": "USDC", "max_per_payment": 2, "daily_max": 2 }]),
+    ] {
+        let mut b = rules();
+        b["agent_limits"] = bad;
+        assert!(f.policy(2, b).unwrap_err().contains("invalid_policy"));
+    }
+}
+
+#[test]
+fn scheduled_payments() {
+    let f = fake();
+    f.policy(0, rules()).unwrap();
+    let start = f.now.get() + 3600;
+    let set = |id: &str, every: &str, lines: Value| {
+        f.call(
+            ops_guard::schedule::schedule_set,
+            json!({ "id": id, "name": "Hosting", "purpose": "vendor", "currency": "USDC", "lines": lines, "every": every, "start_at": start }),
+        )
+    };
+    let one = |to: &str, amount: u64| json!([{ "counterparty": to, "amount_minor": amount }]);
+    set("hosting", "monthly", one("0xA", 50)).unwrap();
+    set("big-one", "once", one("0xB", 500)).unwrap();
+    assert!(set("Bad Id", "daily", one("0xA", 1)).is_err());
+    assert!(
+        set("two-lines", "daily", json!([{ "counterparty": "0xa", "amount_minor": 1 }, { "counterparty": "0xb", "amount_minor": 1 }])).is_err(),
+        "vendor is one line"
+    );
+
+    let run = || f.call(ops_guard::schedule::run_due, json!({})).unwrap();
+    assert_eq!(run()["runs"], json!([]), "nothing is due yet");
+    f.now.set(start + 10);
+    let r = run();
+    let runs = r["runs"].as_array().unwrap();
+    assert_eq!(runs.len(), 2);
+    let by_id = |id: &str| runs.iter().find(|x| x["schedule_id"] == id).unwrap().clone();
+    assert_eq!(by_id("hosting")["decision"], "allowed");
+    assert_eq!(by_id("big-one")["decision"], "approval_required", "a scheduled payment follows the policy like any other");
+    assert_eq!(run()["runs"], json!([]), "running again decides nothing twice");
+
+    let list = f.call(ops_guard::schedule::schedule_list, json!({})).unwrap();
+    let hosting = list["schedules"].as_array().unwrap().iter().find(|s| s["id"] == "hosting").unwrap().clone();
+    assert_eq!(hosting["runs"], 1);
+    assert_eq!(hosting["next_at"].as_u64().unwrap() - start, 31 * 86_400, "the same day next month");
+    let once = list["schedules"].as_array().unwrap().iter().find(|s| s["id"] == "big-one").unwrap().clone();
+    assert_eq!(once["next_at"], Value::Null);
+
+    // an agent may run what is due, but not create, change or list schedules
+    f.agent.set(true);
+    assert!(set("agent-made", "daily", one("0xA", 1)).unwrap_err().contains("owner_only"));
+    assert!(f.call(ops_guard::schedule::schedule_list, json!({})).unwrap_err().contains("owner_only"));
+    f.now.set(start + 31 * 86_400 + 5);
+    let r = run();
+    assert_eq!(r["runs"][0]["decision"], "allowed");
+    f.agent.set(false);
+    let history = f.call(audit::history, json!({})).unwrap();
+    assert!(history.to_string().contains("schedule_set"));
+
+    // a policy change applies to the next run, and a deleted schedule stops
+    let mut paused = rules();
+    paused["paused"] = json!(true);
+    f.policy(1, paused).unwrap();
+    f.now.set(start + 62 * 86_400);
+    assert_eq!(verdict(&run()["runs"][0].clone()), ("denied", "paused"));
+    f.call(ops_guard::schedule::schedule_delete, json!({ "id": "hosting" })).unwrap();
+    f.now.set(start + 400 * 86_400);
+    assert_eq!(run()["runs"], json!([]));
+    assert!(f.call(ops_guard::schedule::schedule_list, json!({})).unwrap()["schedules"].as_array().unwrap().iter().all(|s| s["id"] != "hosting"));
+    set("hosting", "daily", one("0xA", 5)).unwrap();
+}
+
+const SPONSOR: u8 = 0x22;
+const ANA: &str = "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1";
+const BUDI: &str = "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2";
+
+type Via = fn(&core::Acting<'_, Fake>, Option<&[u8]>) -> Result<Vec<u8>, String>;
+
+impl Fake {
+    /// Sends `input` through the same wrapper every export uses.
+    fn via(&self, f: Via, input: Value) -> Result<Value, String> {
+        self.seq.set(self.seq.get() + 1);
+        core::with_user(self, Some(input.to_string().as_bytes()), f).map(|b| serde_json::from_slice(&b).unwrap())
+    }
+}
+
+fn policy_set(h: &core::Acting<'_, Fake>, i: Option<&[u8]>) -> Result<Vec<u8>, String> {
+    ops_guard::policy_set(h, i)
+}
+fn policy_get(h: &core::Acting<'_, Fake>, i: Option<&[u8]>) -> Result<Vec<u8>, String> {
+    ops_guard::policy_get(h, i)
+}
+fn schedule_set(h: &core::Acting<'_, Fake>, i: Option<&[u8]>) -> Result<Vec<u8>, String> {
+    ops_guard::schedule::schedule_set(h, i)
+}
+fn run_due(h: &core::Acting<'_, Fake>, i: Option<&[u8]>) -> Result<Vec<u8>, String> {
+    ops_guard::schedule::run_due(h, i)
+}
+fn guard_action(h: &core::Acting<'_, Fake>, i: Option<&[u8]>) -> Result<Vec<u8>, String> {
+    ops_guard::guard_action(h, i)
+}
+
+#[test]
+fn the_operators_server_acts_for_its_own_users_only() {
+    let f = fake();
+    f.user.set(SPONSOR);
+    let for_ana = |mut v: Value| {
+        v["for_user"] = json!(ANA);
+        v
+    };
+    let set_ana = || f.via(policy_set, for_ana(json!({ "base_version": 0, "rules": rules() })));
+    assert!(set_ana().unwrap_err().contains("not_sponsor"), "no sponsor is set yet");
+
+    f.put(maps::CONFIG, "sponsor", format!(r#"{{"did":"did:t3n:{}"}}"#, hex(SPONSOR)).as_bytes()).unwrap();
+    assert_eq!(set_ana().unwrap()["policy"]["version"], 1);
+    let got = |user: &str| f.via(policy_get, json!({ "for_user": user })).unwrap()["policy"].clone();
+    assert_eq!(got(ANA)["version"], 1);
+    assert_eq!(got(BUDI), Value::Null, "one user's policy is not another's");
+    assert_eq!(f.via(policy_get, json!({})).unwrap()["policy"], Value::Null, "nor the sponsor's own");
+    assert!(f.via(policy_get, json!({ "for_user": "A1" })).unwrap_err().contains("invalid_input"));
+
+    // the subject is 21 bytes, so it can never be a T3N account
+    assert!(f.stored().contains(&format!("tt-policies ff{ANA}:current")));
+    assert!(f.via(policy_get, json!({ "for_user": hex(1) })).unwrap()["policy"].is_null(), "a T3N user stays out of reach");
+
+    f.user.set(3);
+    assert!(f.via(policy_get, json!({ "for_user": ANA })).unwrap_err().contains("not_sponsor"), "another user cannot");
+    f.user.set(SPONSOR);
+    f.agent.set(true);
+    f.put(maps::CONFIG, "sponsor", format!(r#"{{"did":"did:t3n:{}"}}"#, hex(0xAA)).as_bytes()).unwrap();
+    assert!(f.via(policy_get, json!({ "for_user": ANA })).unwrap_err().contains("not_sponsor"), "nor the sponsor through a user's grant");
+    f.user.set(TENANT);
+    assert_eq!(f.via(policy_get, json!({ "for_user": ANA })).unwrap()["policy"]["version"], 1, "but through the operator's own grant");
+    f.user.set(SPONSOR);
+    f.agent.set(false);
+    f.put(maps::CONFIG, "sponsor", format!(r#"{{"did":"did:t3n:{}"}}"#, hex(SPONSOR)).as_bytes()).unwrap();
+
+    // a sponsored payment is the user's own: no agent limits apply to the server that carried it
+    let pay =
+        for_ana(json!({ "request_id": "req-sp-01", "purpose": "vendor", "currency": "USDC", "lines": [{ "counterparty": "0xVendor", "amount_minor": 50 }] }));
+    let r = f.via(guard_action, pay).unwrap()["receipt"].clone();
+    assert_eq!(verdict(&r), ("allowed", "within_policy"));
+    assert_eq!(r["requested_by"], format!("did:t3n:ff{ANA}"));
+
+    let start = f.now.get() + 60;
+    let s = json!({ "id": "rent", "name": "Rent", "purpose": "vendor", "currency": "USDC", "every": "monthly", "start_at": start,
+                    "lines": [{ "counterparty": "0xA", "amount_minor": 10 }] });
+    f.via(schedule_set, for_ana(s)).unwrap();
+    let due = || f.call(ops_guard::schedule::due_users, json!({})).unwrap();
+    assert_eq!(due()["users"], json!([]));
+    f.now.set(start + 1);
+    assert_eq!(due()["users"], json!([ANA]));
+    assert_eq!(f.via(run_due, json!({ "for_user": ANA })).unwrap()["runs"][0]["decision"], "allowed");
+    assert_eq!(due()["users"], json!([]), "nothing is due after the run");
+    f.user.set(3);
+    assert!(f.call(ops_guard::schedule::due_users, json!({})).unwrap_err().contains("not_sponsor"));
+}
+
+fn hex(b: u8) -> String {
+    format!("{b:02x}").repeat(20)
+}

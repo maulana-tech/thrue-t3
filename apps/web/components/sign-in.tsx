@@ -8,11 +8,13 @@ import { Button } from '@/components/ui/button'
 export function SignIn({
   step,
   error,
+  label,
   onSignIn,
   onPreview,
 }: {
   step: string | null
   error: string | null
+  label: string
   onSignIn: () => void
   onPreview: () => void
 }) {
@@ -49,7 +51,7 @@ export function SignIn({
           <div className="grid gap-3">
             <Button size="lg" onClick={onSignIn} disabled={step !== null}>
               {step ? <LoaderIcon className="animate-spin" /> : <WalletIcon />}
-              {step ?? 'Continue with your wallet'}
+              {step ?? label}
             </Button>
             <Button size="lg" variant="outline" onClick={onPreview} disabled={step !== null}>
               <EyeIcon />

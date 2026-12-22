@@ -1,0 +1,59 @@
+name: thrue-scan
+description: Find leaked secrets, personal data and risky payment code with the Thrue-Term sec-guard rules.
+inputs:
+  mode:
+    description: secrets, pii, finance or all
+    default: all
+  fail-on:
+    description: critical, high, medium or none
+    default: high
+  changed-only:
+    description: In a pull request, scan only the files it changes (needs actions/checkout with fetch-depth 0)
+    default: "true"
+  sarif:
+    description: Upload the findings to GitHub code scanning (needs security-events write permission)
+    default: "true"
+  enclave:
+    description: Run the rules in the T3N enclave instead of on the runner. Set THRUE_TENANT_DID, THRUE_AGENT_KEY and THRUE_OWNER_DID.
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+    - name: Install the enclave client
+      if: inputs.enclave == 'true'
+      shell: bash
+      working-directory: ${{ github.action_path }}/../..
+      run: corepack pnpm@10 install --frozen-lockfile --filter thrue-scan...
+    - name: Scan
+      id: scan
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        CHANGED_ONLY: ${{ inputs.changed-only }}
+        ENCLAVE: ${{ inputs.enclave }}
+        BASE_REF: ${{ github.base_ref }}
+        SCAN: ${{ github.action_path }}/bin/thrue-scan.ts
+      run: |
+        args=(--mode "$MODE" --fail-on "$FAIL_ON")
+        if [[ "$CHANGED_ONLY" == "true" && -n "$BASE_REF" ]]; then args+=(--changed-since "origin/$BASE_REF"); fi
+        if [[ "$ENCLAVE" == "true" ]]; then args+=(--enclave); fi
+        set +e
+        node "$SCAN" "${args[@]}" --sarif thrue-scan.sarif
+        echo "code=$?" >> "$GITHUB_OUTPUT"
+        exit 0
+    - name: Upload to code scanning
+      if: inputs.sarif == 'true' && always() && hashFiles('thrue-scan.sarif') != ''
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: thrue-scan.sarif
+        category: thrue-scan
+    - name: Fail on findings
+      if: steps.scan.outputs.code != '0'
+      shell: bash
+      run: |
+        echo "thrue-scan found problems at '${{ inputs.fail-on }}' or above, or could not run (exit ${{ steps.scan.outputs.code }})."
+        exit 1

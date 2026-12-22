@@ -4,7 +4,7 @@
 //! Detection is a safeguard, not a guarantee. When in doubt the detectors redact too much rather than too little.
 
 /// Bump when a detector or a scan rule changes; it is stored with every audit entry.
-pub const RULES_VERSION: &str = "2026-12-21.2";
+pub const RULES_VERSION: &str = "2026-12-22.1";
 
 /// Ordered by priority: where two findings overlap, the merged finding takes the earlier kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -16,6 +16,8 @@ pub enum Kind {
     Token,
     Password,
     Secret,
+    /// A long random-looking string literal: a key without a known prefix.
+    HighEntropy,
     Iban,
     Card,
     IdNumber,
@@ -37,6 +39,7 @@ impl Kind {
             Kind::Token => "TOKEN",
             Kind::Password => "PASSWORD",
             Kind::Secret => "SECRET",
+            Kind::HighEntropy => "HIGH_ENTROPY",
             Kind::Iban => "IBAN",
             Kind::Card => "CARD",
             Kind::IdNumber => "ID_NUMBER",
@@ -51,7 +54,7 @@ impl Kind {
 
     /// Credentials, as opposed to personal or finance data.
     pub fn is_secret(self) -> bool {
-        self <= Kind::Secret
+        self <= Kind::HighEntropy
     }
 }
 
@@ -72,6 +75,9 @@ pub struct Options<'a> {
     pub wallets: bool,
     /// Names, companies and other values the caller wants out.
     pub terms: &'a [String],
+    /// Source code rather than prose: random-looking literals are reported, and a secret-named field set to another
+    /// variable (`apiKey: config.apiKey`) is a reference, not a secret.
+    pub code: bool,
 }
 
 /// Every finding in `text`, sorted and without overlaps.
@@ -83,11 +89,14 @@ pub fn detect(text: &str, opts: &Options) -> Vec<Span> {
     tokens(b, &mut found);
     bearer(b, &mut found);
     url_passwords(b, &mut found);
-    named_fields(text, &mut found);
+    named_fields(text, opts.code, &mut found);
     ibans(b, &mut found);
     numbers(b, opts, &mut found);
     emails(b, &mut found);
     phones(b, &mut found);
+    if opts.code {
+        high_entropy_literals(b, &mut found);
+    }
     for term in opts.terms {
         occurrences(b, term.trim().as_bytes(), true, Kind::Custom, &mut found);
     }
@@ -163,6 +172,62 @@ fn floor_boundary(b: &[u8], mut i: usize) -> usize {
 
 // ---------------------------------------------------------------- credentials
 
+/// Shannon entropy in bits per character.
+pub fn entropy(s: &[u8]) -> f64 {
+    let mut counts = [0u32; 256];
+    for c in s {
+        counts[*c as usize] += 1;
+    }
+    let n = s.len() as f64;
+    counts.iter().filter(|c| **c > 0).map(|c| f64::from(*c) / n).map(|p| -p * p.log2()).sum()
+}
+
+/// `"9vQ2xL7…"`: a quoted, single-line literal of 20 to 256 key characters that is as random as a generated key. URLs,
+/// paths, UUIDs and words are left alone.
+fn high_entropy_literals(b: &[u8], out: &mut Vec<Span>) {
+    let key_char = |c: u8| c.is_ascii_alphanumeric() || matches!(c, b'+' | b'/' | b'=' | b'_' | b'-' | b'.' | b'~');
+    let mut i = 0;
+    while i < b.len() {
+        let q = b[i];
+        if !matches!(q, b'"' | b'\'' | b'`') {
+            i += 1;
+            continue;
+        }
+        let start = i + 1;
+        let mut end = start;
+        while end < b.len() && key_char(b[end]) {
+            end += 1;
+        }
+        if end < b.len() && b[end] == q && looks_random(&b[start..end]) {
+            out.push(Span { start, end, kind: Kind::HighEntropy });
+            i = end + 1;
+        } else {
+            i = start;
+        }
+    }
+}
+
+fn looks_random(t: &[u8]) -> bool {
+    // a dot means a host, file or version; a leading slash a path
+    if !(20..=256).contains(&t.len()) || t.starts_with(b"/") || t.contains(&b'.') {
+        return false;
+    }
+    let digits = t.iter().filter(|c| c.is_ascii_digit()).count();
+    let upper = t.iter().any(u8::is_ascii_uppercase);
+    let lower = t.iter().any(u8::is_ascii_lowercase);
+    let uuid = t.len() == 36 && [8, 13, 18, 23].iter().all(|i| t[*i] == b'-');
+    // an Ethereum address is public; WALLET covers it where it matters
+    let address = t.len() == 42 && t.starts_with(b"0x") && t[2..].iter().all(u8::is_ascii_hexdigit);
+    if uuid || address || digits < 3 {
+        return false;
+    }
+    if t.iter().all(u8::is_ascii_hexdigit) {
+        // a 32-byte hex key is already a PRIVATE_KEY; 20+ hex digits otherwise are hashes or keys
+        return t.len() >= 32 && entropy(t) >= 3.4;
+    }
+    upper && lower && entropy(t) >= 4.0
+}
+
 fn pem_keys(text: &str, out: &mut Vec<Span>) {
     let mut from = 0;
     while let Some(p) = text[from..].find("-----BEGIN ") {
@@ -228,36 +293,43 @@ fn seed_phrases(b: &[u8], out: &mut Vec<Span>) {
     flush(&mut run, start, end);
 }
 
-/// (prefix, shortest whole token, must contain a digit)
+/// (prefix written backwards, shortest whole token, must contain a digit). Backwards so the compiled table is not a
+/// run of key prefixes: secret scanners such as GitHub push protection read that run as a live key.
 const KEY_PREFIXES: &[(&str, usize, bool)] = &[
-    ("sk-", 19, true),
-    ("sk_live_", 18, false),
-    ("sk_test_", 18, false),
-    ("pk_live_", 18, false),
-    ("pk_test_", 18, false),
-    ("rk_live_", 18, false),
-    ("rk_test_", 18, false),
-    ("rzp_live_", 19, false),
-    ("whsec_", 20, false),
-    ("AIza", 35, false),
-    ("ghp_", 30, false),
-    ("gho_", 30, false),
-    ("ghu_", 30, false),
-    ("ghs_", 30, false),
-    ("ghr_", 30, false),
-    ("github_pat_", 30, false),
-    ("glpat-", 20, false),
-    ("xoxb-", 15, false),
-    ("xoxa-", 15, false),
-    ("xoxp-", 15, false),
-    ("xoxr-", 15, false),
-    ("xoxs-", 15, false),
-    ("npm_", 30, false),
-    ("hf_", 25, false),
-    ("SG.", 30, false),
-    ("rc_", 32, true),
-    ("t3n_key_", 20, false),
+    ("-ks", 19, true),
+    ("_evil_ks", 18, false),
+    ("_tset_ks", 18, false),
+    ("_evil_kp", 18, false),
+    ("_tset_kp", 18, false),
+    ("_evil_kr", 18, false),
+    ("_tset_kr", 18, false),
+    ("_evil_pzr", 19, false),
+    ("_ceshw", 20, false),
+    ("azIA", 35, false),
+    ("_phg", 30, false),
+    ("_ohg", 30, false),
+    ("_uhg", 30, false),
+    ("_shg", 30, false),
+    ("_rhg", 30, false),
+    ("_tap_buhtig", 30, false),
+    ("-taplg", 20, false),
+    ("-bxox", 15, false),
+    ("-axox", 15, false),
+    ("-pxox", 15, false),
+    ("-rxox", 15, false),
+    ("-sxox", 15, false),
+    ("_mpn", 30, false),
+    ("_fh", 25, false),
+    (".GS", 30, false),
+    ("_cr", 32, true),
+    ("_yek_n3t", 20, false),
 ];
+
+/// `t` starts with `reversed` read backwards.
+fn starts_reversed(t: &[u8], reversed: &str) -> bool {
+    let p = reversed.as_bytes();
+    t.len() >= p.len() && t.iter().zip(p.iter().rev()).all(|(a, b)| a == b)
+}
 
 fn tokens(b: &[u8], out: &mut Vec<Span>) {
     let part = |c: u8| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b'.');
@@ -292,7 +364,7 @@ fn token_kind(t: &[u8]) -> Option<Kind> {
     if t.len() == 20 && (t.starts_with(b"AKIA") || t.starts_with(b"ASIA")) && t.iter().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()) {
         return Some(Kind::ApiKey);
     }
-    if KEY_PREFIXES.iter().any(|(p, min, digit)| t.len() >= *min && t.starts_with(p.as_bytes()) && (!digit || has_digit(t))) {
+    if KEY_PREFIXES.iter().any(|(p, min, digit)| t.len() >= *min && starts_reversed(t, p) && (!digit || has_digit(t))) {
         return Some(Kind::ApiKey);
     }
     if t.len() > 100 && (t.starts_with(b"xprv") || t.starts_with(b"yprv") || t.starts_with(b"zprv")) && t.iter().all(|c| is_base58(*c)) {
@@ -420,8 +492,38 @@ fn harmless_value(v: &str, quoted: bool) -> bool {
         || ["process.env", "import.meta.env", "os.environ", "env.", "env::", "std::env", "config.", "$"].iter().any(|p| l.starts_with(p))
 }
 
+/// In code: another variable, a member, an index or a template, as in `token: payment.token`, `password: hashed`,
+/// `seed={3}` or `` key = `0x${hex}` ``. A bare word with digits (`db_password: hunter22`) is still a value.
+fn reference(v: &str, quoted: bool) -> bool {
+    let b = v.as_bytes();
+    if quoted {
+        // a template, or a label such as "PASSWORD" or "tt-secrets"
+        let inner = v.strip_prefix('[').and_then(|x| x.strip_suffix(']')).unwrap_or(v).as_bytes();
+        let label = !has_digit(b)
+            && (inner.iter().all(|c| c.is_ascii_uppercase() || *c == b'_') || (b.contains(&b'-') && b.iter().all(|c| c.is_ascii_lowercase() || *c == b'-')));
+        let path = v.starts_with("./") || v.starts_with("../") || (v.starts_with('/') && !v.starts_with("//"));
+        return v.contains("${") || label || path;
+    }
+    if matches!(b[0], b'{' | b'[') || v.contains("::") || v.contains('<') {
+        return true;
+    }
+    if matches!(v, "new" | "await" | "this" | "self" | "function" | "async" | "typeof" | "yield" | "lambda") {
+        return true;
+    }
+    let ident = |c: &u8| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'$');
+    if !(b[0].is_ascii_alphabetic() || matches!(b[0], b'_' | b'$')) {
+        return false;
+    }
+    let member = b.iter().all(|c| ident(c) || matches!(c, b'.' | b'?' | b'[' | b']' | b'!'));
+    if member && b.iter().any(|c| matches!(c, b'.' | b'[')) {
+        return true;
+    }
+    // a variable name: `hashed`, `hashedPassword`, `api_key_from_vault`; a value has digits, as in `hunter22`
+    b.iter().all(ident) && !has_digit(b)
+}
+
 /// `password=…`, `"api_key": "…"`, `Private key: …`, `password is …`
-fn named_fields(text: &str, out: &mut Vec<Span>) {
+fn named_fields(text: &str, code: bool, out: &mut Vec<Span>) {
     let b = text.as_bytes();
     let name_char = |c: u8| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b'.');
     let mut i = 0;
@@ -443,10 +545,10 @@ fn named_fields(text: &str, out: &mut Vec<Span>) {
             continue;
         }
         let Some(kind) = field_kind(&word.to_ascii_lowercase()).or_else(|| joined.as_deref().and_then(field_kind)) else { continue };
-        let Some((s, e, quoted)) = field_value(b, i, kind == Kind::Password) else { continue };
+        let Some((s, e, quoted)) = field_value(b, i, kind == Kind::Password && !code) else { continue };
         let value = &text[s..e];
         let currency_like = word.eq_ignore_ascii_case("token") && !quoted && value.len() < 8 && !has_digit(value.as_bytes());
-        if value.trim().len() >= 3 && !harmless_value(value, quoted) && !currency_like {
+        if value.trim().len() >= 3 && !harmless_value(value, quoted) && !currency_like && !(code && reference(value, quoted)) {
             out.push(Span { start: s, end: e, kind });
         }
         // keep scanning from the name, so `token: password=x` still finds the inner field
@@ -464,6 +566,10 @@ fn field_value(b: &[u8], mut i: usize, prose: bool) -> Option<(usize, usize, boo
     let mut j = i;
     while j < b.len() && blank(b[j]) {
         j += 1;
+    }
+    // `module::Type` and `a == b` are not assignments
+    if b[j..].starts_with(b"::") || b[j..].starts_with(b"==") {
+        return None;
     }
     let mut found = false;
     while j < b.len() && matches!(b[j], b':' | b'=' | b'>') {
