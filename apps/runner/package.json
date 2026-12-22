@@ -1,0 +1,14 @@
+{
+  "name": "@thrue/runner",
+  "private": true,
+  "type": "module",
+  "description": "Cloudflare Worker that asks the gateway for due scheduled payments every few minutes, as an agent the users allowed.",
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "dev": "npx wrangler@4 dev --test-scheduled",
+    "deploy": "npx wrangler@4 deploy"
+  },
+  "dependencies": {
+    "@thrue/t3n": "workspace:*"
+  }
+}

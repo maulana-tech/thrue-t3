@@ -6,13 +6,16 @@
     ".": "./src/index.ts",
     "./audit": "./src/audit.ts",
     "./call": "./src/call.ts",
+    "./eth-sign": "./src/eth-sign.ts",
     "./names": "./src/names.ts",
-    "./relay": "./src/relay.ts"
+    "./relay": "./src/relay.ts",
+    "./agent": "./src/agent.ts"
   },
   "scripts": {
     "test": "node --test test/*.test.ts"
   },
   "dependencies": {
-    "@terminal3/t3n-sdk": "5.49.0"
+    "@terminal3/t3n-sdk": "5.49.0",
+    "@terminal3/t3n-client": "0.11.0"
   }
 }

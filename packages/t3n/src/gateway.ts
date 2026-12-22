@@ -1,19 +1,20 @@
 import { type BoundGrant, fanOutGrant, withContractVersion } from '@terminal3/t3n-sdk'
-import { type Call, GatewayError, toGatewayError } from './call.ts'
+import { type Call, GatewayError, type RetryOptions, retryRateLimited, toGatewayError } from './call.ts'
 import { AGENT_FUNCTIONS, type AgentFunction, contractName, type GatewayFunction, LLM_HOST, tenantHex, USER_FUNCTIONS } from './names.ts'
 import type { Session } from './session.ts'
 
-export function gateway(session: Pick<Session, 'client' | 'baseUrl'>, tenantDid: string): Call {
+export { RATE_LIMIT_WAITS_MS, type RetryOptions, retryRateLimited } from './call.ts'
+
+export function gateway(session: Pick<Session, 'client' | 'baseUrl'>, tenantDid: string, retry?: RetryOptions): Call {
   const contract_id = contractName(tenantDid)
-  return async <T>(function_name: GatewayFunction, input: Record<string, unknown>) => {
-    try {
-      return await withContractVersion(session.baseUrl, contract_id, contract_version =>
-        session.client.executeAndDecode<T>({ contract_id, contract_version, function_name, input }),
-      )
-    } catch (e) {
-      throw toGatewayError(e)
-    }
-  }
+  return <T>(function_name: GatewayFunction, input: Record<string, unknown>) =>
+    retryRateLimited(
+      () =>
+        withContractVersion(session.baseUrl, contract_id, contract_version =>
+          session.client.executeAndDecode<T>({ contract_id, contract_version, function_name, input }),
+        ),
+      retry,
+    )
 }
 
 type RowOptions = { days?: number; hosts?: readonly string[] }

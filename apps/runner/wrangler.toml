@@ -1,0 +1,19 @@
+# The scheduler runner. It holds no user data: each run asks the gateway contract on T3N what is due, and the contract
+# decides every payment against the user's policy. Secrets: `npx wrangler@4 secret put AGENT_API_KEY`.
+name = "thrue-runner"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+T3N_ENV = "testnet"
+# did:t3n:… of the gateway's tenant
+TENANT_DID = ""
+# Users who allowed this runner's agent to call run-due, separated by commas
+OWNER_DIDS = ""
+
+[observability]
+enabled = true

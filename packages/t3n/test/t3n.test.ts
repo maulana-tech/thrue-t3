@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { eth_get_address, metamask_sign } from '@terminal3/t3n-sdk'
+import { signInMessage } from '../src/eth-sign.ts'
 import {
   agentGrants,
   agentsIn,
   allowAgent,
   allowModelHost,
   MAPS,
+  retryRateLimited,
   revokeAgent,
   type Session,
   selfGrants,
@@ -92,6 +95,7 @@ test('errors keep the contract code and drop node text', () => {
   const marked = toGatewayError({ message: 'x', detail: 'failed: T3N_ERROR[policy_changed]: load it again' })
   assert.deepEqual([marked.code, marked.message], ['policy_changed', 'load it again'])
   assert.equal(toGatewayError({ message: 'x', reason: 'contract:owner_only' }).code, 'owner_only')
+  assert.equal(toGatewayError(Object.assign(new Error('signal is aborted without reason'), { name: 'AbortError' })).code, 'timeout')
   assert.equal(toGatewayError(new Error('internal secret text')).message.includes('secret'), false)
   assert.equal(toGatewayError({ message: 'InsufficientCredit (account=ab, required=1, available=0)' }).code, 'insufficient_credit')
   assert.equal(toGatewayError(undefined).code, 'unavailable')
@@ -129,4 +133,64 @@ test('the relay passes on only what the node needs', async () => {
   assert.equal(seen.length, 1)
   const down = (() => Promise.reject(new Error('down'))) as unknown as typeof fetch
   assert.equal((await relay(new Request('https://app.test/x'), 'status', { ...options, fetch: down })).status, 502)
+})
+
+test('a rate-limited call is sent again after a wait, and other errors are not', async () => {
+  const waited: number[] = []
+  const sleep = async (ms: number) => waited.push(ms)
+  let calls = 0
+  const busy = { reason: 'rate_limited', message: 'writes_per_minute' }
+  const ok = await retryRateLimited(async () => (++calls < 3 ? Promise.reject(busy) : 'done'), { waits: [1, 2, 3], sleep })
+  assert.equal(ok, 'done')
+  assert.deepEqual(waited, [1, 2])
+
+  calls = 0
+  await assert.rejects(
+    retryRateLimited(
+      async () => {
+        calls++
+        throw busy
+      },
+      { waits: [1], sleep },
+    ),
+    { code: 'rate_limited' },
+  )
+  assert.equal(calls, 2)
+
+  calls = 0
+  const refused = { reason: 'contract:insufficient_credit', message: 'x' }
+  await assert.rejects(
+    retryRateLimited(
+      async () => {
+        calls++
+        throw refused
+      },
+      { waits: [1], sleep },
+    ),
+    { code: 'insufficient_credit' },
+  )
+  assert.equal(calls, 1)
+})
+
+test('the wallet sign-in message has the form the SDK writes', async () => {
+  const key = `0x${'11'.repeat(32)}`
+  const address = eth_get_address(key)
+  const challenge = new Uint8Array(32).map((_, i) => i * 7)
+  const challengeB64 = Buffer.from(challenge).toString('base64')
+  const out = JSON.parse(
+    new TextDecoder().decode(await metamask_sign(address, undefined, key)({ guest_to_host: 'EthSign', challenge: challengeB64 })),
+  )
+  const issued = /Issued At: (\S+)/.exec(out.message)![1]!
+  assert.equal(
+    signInMessage(address.toUpperCase().replace('0X', '0x'), challenge, { domain: 'localhost', now: new Date(issued) }),
+    out.message,
+  )
+  assert.throws(() => signInMessage(address, new Uint8Array(31), { domain: 'localhost', now: new Date() }), /31 bytes/)
+})
+
+test('a refused agent key gets a code of its own', () => {
+  const err = (status: number) => Object.assign(new Error(`invoke request failed: server returned HTTP ${status}`), { status })
+  assert.equal(toGatewayError(err(403)).code, 'forbidden')
+  assert.equal(toGatewayError(err(401)).code, 'unauthorized')
+  assert.equal(toGatewayError(Object.assign(err(403), { reason: 'rate_limited' })).code, 'rate_limited')
 })
