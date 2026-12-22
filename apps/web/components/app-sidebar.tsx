@@ -2,6 +2,7 @@
 import {
   BotIcon,
   CalendarClockIcon,
+  EyeOffIcon,
   FingerprintIcon,
   HistoryIcon,
   HouseIcon,
@@ -63,6 +64,7 @@ const GROUPS: { label: string; items: Item[] }[] = [
     label: 'Protect',
     items: [
       { title: 'Payment rules', href: '/app/policy', icon: ScaleIcon, hint: 'Limits, allowlist and approvals' },
+      { title: 'Hidden words', href: '/app/words', icon: EyeOffIcon, hint: 'Names the model must never see' },
       { title: 'Scan code', href: '/app/scan', icon: RadarIcon, hint: 'Find leaked keys and personal data' },
     ],
   },
