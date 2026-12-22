@@ -1,0 +1,22 @@
+{
+  "generated_at": "2026-12-22T12:02:26.315Z",
+  "calls": 1,
+  "users": 1,
+  "by_action": {
+    "scan": 1
+  },
+  "by_outcome": {
+    "ok": 1
+  },
+  "redactions": {},
+  "findings": {
+    "API_KEY": 1
+  },
+  "by_day": [
+    {
+      "day": "2026-12-22",
+      "calls": 1,
+      "users": 1
+    }
+  ]
+}
