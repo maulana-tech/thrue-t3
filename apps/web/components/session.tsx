@@ -163,14 +163,16 @@ export function SessionGate({ children }: { children: ReactNode }) {
 
   // a reload: pick up the sponsored session this tab already has, without asking again
   const [restoring, setRestoring] = useState(true)
+  const [sponsoredServer, setSponsoredServer] = useState(false)
   useEffect(() => {
-    if (!sessionStorage.getItem(STORE)) return setRestoring(false)
     let live = true
     fetch('/api/config')
       .then(r => r.json() as Promise<Config>)
       .then(config => {
-        const stored = config.sponsored && config.tenant_did ? loadStored(config.tenant_did) : null
         if (!live) return
+        setSponsoredServer(Boolean(config.sponsored))
+        if (!sessionStorage.getItem(STORE)) return
+        const stored = config.sponsored && config.tenant_did ? loadStored(config.tenant_did) : null
         if (stored) {
           setModelState(loadModel(stored.user))
           setSession(sponsoredSession(config, stored))
@@ -270,6 +272,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
         step={restoring ? 'Restoring your session…' : step}
         error={error}
         label={login.label}
+        sponsored={sponsoredServer}
         onSignIn={signIn}
         onPreview={openPreview}
       />
