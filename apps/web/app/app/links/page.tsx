@@ -207,7 +207,7 @@ export default function LinksPage() {
   const received = links.reduce((n, l) => n + l.paid_minor, 0)
   return (
     <>
-      <PageHeader label="ops-guard" title="Payment links">
+      <PageHeader label="Get paid" title="Payment links">
         Share a link, get paid in USDC. The enclave reads each transfer from the chain and screens the payer before it is recorded, so
         nothing counts as paid on anyone’s word.
       </PageHeader>

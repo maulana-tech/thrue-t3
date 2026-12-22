@@ -335,7 +335,7 @@ export default function ScanPage() {
 
   return (
     <>
-      <PageHeader label="sec-guard" title="Check code before you share it">
+      <PageHeader label="Protect" title="Check code before you share it">
         Finds leaked secrets, personal data and risky payment code. The code is read in your browser, checked in the enclave, not stored and
         not sent to a model.
       </PageHeader>

@@ -278,7 +278,7 @@ export default function InvoicesPage() {
   const owed = invoices.filter((_, i) => states[i] === 'open' || states[i] === 'overdue').reduce((n, l) => n + (l.amount_minor ?? 0), 0)
   return (
     <>
-      <PageHeader label="ops-guard" title="Invoices">
+      <PageHeader label="Get paid" title="Invoices">
         Send an invoice with a pay link. It is marked paid only when the enclave reads the transfer from the chain, and only once.
       </PageHeader>
       <div className="grid gap-4 sm:grid-cols-3">

@@ -535,7 +535,7 @@ export default function PayrollPage() {
   const runs = (data?.decisions ?? []).filter(r => r.purpose === 'payroll')
   return (
     <>
-      <PageHeader label="ops-guard" title="Payroll">
+      <PageHeader label="Pay" title="Payroll">
         Check a whole payroll against your policy and the sanctions list in the enclave, then pay each person from your own wallet. Thrue
         never holds the money.
       </PageHeader>

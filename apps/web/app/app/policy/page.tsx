@@ -274,7 +274,7 @@ export default function PolicyPage() {
   const { data, error, reload } = useLoad(useCallback(() => getPolicy(call), [call]))
   return (
     <>
-      <PageHeader label="ops-guard" title="Your payment policy">
+      <PageHeader label="Protect" title="Your payment policy">
         The enclave applies these rules. Older versions are kept, so past decisions can still be explained.
       </PageHeader>
       {error && <Banner tone="bad">{error}</Banner>}

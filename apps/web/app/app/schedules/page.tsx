@@ -545,7 +545,7 @@ export default function SchedulesPage() {
   return (
     <>
       <PageHeader
-        label="ops-guard"
+        label="Pay"
         title="Scheduled payments"
         actions={
           <Button onClick={() => setCreating(now + 3600)} disabled={preview}>

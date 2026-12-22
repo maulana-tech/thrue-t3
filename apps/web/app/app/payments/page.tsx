@@ -205,7 +205,7 @@ export default function PaymentsPage() {
   const waiting = all.filter(r => r.decision === 'approval_required')
   return (
     <>
-      <PageHeader label="ops-guard" title="Payments, checked before they happen">
+      <PageHeader label="Pay" title="Payments, checked before they happen">
         Each request is checked against your policy, the sanctions list and today's total. Agents can ask; only you can approve.
       </PageHeader>
       {(error ?? resolve.error) && (

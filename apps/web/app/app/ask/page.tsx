@@ -119,8 +119,8 @@ export default function AskPage() {
   return (
     <>
       <PageHeader
-        label="ai-guard"
-        title="One-off task"
+        label="Ask AI"
+        title="Quick task"
         actions={
           <Button variant="outline" onClick={() => setModelOpen(true)}>
             <CpuIcon />
