@@ -1,5 +1,5 @@
 'use client'
-import { LoaderIcon } from 'lucide-react'
+import { CheckIcon, LoaderIcon } from 'lucide-react'
 import { type ComponentProps, type ReactNode, useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { errorText } from '@/lib/text'
@@ -62,10 +62,23 @@ export function Options<T extends string>({
   )
 }
 
-export function Submit({ pending, icon, children, ...p }: ComponentProps<typeof Button> & { pending: boolean; icon: ReactNode }) {
+/** A submit button that spins while it works and pops a check for a moment once it worked. */
+export function Submit({
+  pending,
+  done,
+  icon,
+  children,
+  ...p
+}: ComponentProps<typeof Button> & { pending: boolean; done?: boolean; icon: ReactNode }) {
   return (
-    <Button type="submit" {...p} disabled={pending || p.disabled}>
-      {pending ? <LoaderIcon className="animate-spin" /> : icon}
+    <Button type="submit" {...p} disabled={pending || p.disabled} aria-busy={pending}>
+      {pending ? (
+        <LoaderIcon className="animate-spin" />
+      ) : done ? (
+        <CheckIcon key="done" className="animate-in zoom-in-50 spin-in-12 duration-300" />
+      ) : (
+        icon
+      )}
       {children}
     </Button>
   )
@@ -73,12 +86,14 @@ export function Submit({ pending, icon, children, ...p }: ComponentProps<typeof 
 
 /** One action with its pending state, result and readable error. */
 export function useAction<A extends unknown[], T>(run: (...args: A) => Promise<T>) {
-  const [state, setState] = useState<{ pending: boolean; data?: T; error?: string }>({ pending: false })
+  const [state, setState] = useState<{ pending: boolean; data?: T; error?: string; done?: boolean }>({ pending: false })
   const start = async (...args: A) => {
     setState({ pending: true })
     try {
       const data = await run(...args)
-      setState({ pending: false, data })
+      // `done` is true for a moment, long enough to show a check
+      setState({ pending: false, data, done: true })
+      setTimeout(() => setState(s => (s.data === data ? { ...s, done: false } : s)), 1800)
       return data
     } catch (e) {
       setState({ pending: false, error: errorText(e) })

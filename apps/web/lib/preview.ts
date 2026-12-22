@@ -280,6 +280,37 @@ const ANSWERS: Partial<Record<GatewayFunction, (input: Record<string, unknown>) 
     ],
   }),
   payouts: () => ({ payouts: [], lines: 3, paid_minor: 0, total_minor: 640050 }),
+  'terms-get': () => ({ version: 1, updated_at: NOW - DAY, terms: ['PT Contoh Maju', 'Rina'] }),
+  'id-get': () => ({
+    did: 'did:t3n:5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a',
+    now: NOW,
+    identity: {
+      version: 2,
+      created_at: NOW - 40 * DAY,
+      updated_at: NOW - 2 * DAY,
+      profile: { kind: 'business', legal_name: 'PT Contoh Maju', country: 'ID', registration_number: 'NIB-0123456789' },
+      wallets: [{ address: '0x97f4b6b34a8761ecdd7d7d7b90f08c58857eb51f', proven_at: NOW - 2 * DAY }],
+    },
+  }),
+  'id-proofs': () => ({
+    now: NOW,
+    proofs: [
+      {
+        id: '3f9c2a71b0d4e8a6',
+        did: 'did:t3n:5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a',
+        note: 'Vendor onboarding at Acme',
+        issued_at: NOW - DAY,
+        expires_at: NOW + 29 * DAY,
+        screening_version: 'ofac-2026-12',
+        claims: [
+          { claim: { type: 'kind', is: 'business' }, holds: true, basis: 'declared' },
+          { claim: { type: 'country', in: ['ID'] }, holds: true, basis: 'declared' },
+          { claim: { type: 'controls_wallet', address: '0x97f4b6b34a8761ecdd7d7d7b90f08c58857eb51f' }, holds: true, basis: 'checked' },
+          { claim: { type: 'not_sanctioned' }, holds: true, basis: 'checked' },
+        ],
+      },
+    ],
+  }),
   'link-payments': () => ({
     next_cursor: null,
     payments: [

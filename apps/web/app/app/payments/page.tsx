@@ -15,14 +15,14 @@ import {
 import { newRequestId } from '@thrue/t3n/call'
 import { CheckIcon, FileUpIcon, SendIcon, XIcon } from 'lucide-react'
 import { type FormEvent, useCallback, useRef, useState } from 'react'
-import { Field, field, Submit, TextArea, TextInput, useAction, useLoad } from '@/components/form'
+import { Field, Submit, TextArea, TextInput, useAction, useLoad } from '@/components/form'
 import { Banner, Card, Empty, PageHeader } from '@/components/pieces'
 import { useSession } from '@/components/session'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Choice } from '@/components/ui/choice'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { explain, formatTime, label } from '@/lib/text'
-import { cn } from '@/lib/utils'
 
 const TONE = { allowed: 'ok', approved: 'ok', approval_required: 'warn', denied: 'bad', rejected: 'neutral', expired: 'neutral' } as const
 const money = (minor: number, currency: string) => `${fromMinor(minor, decimalsOf(currency))} ${currency}`
@@ -85,17 +85,17 @@ function RequestForm({ onDone }: { onDone: () => void }) {
       <form onSubmit={submit} className="grid gap-5">
         <div className="grid gap-5 sm:grid-cols-3">
           <Field label="Kind" htmlFor="purpose">
-            <select
+            <Choice
               id="purpose"
-              className={cn(field, 'h-9')}
               disabled={preview}
               value={purpose}
-              onChange={e => setPurpose(e.target.value as Purpose)}
-            >
-              <option value="vendor">Vendor</option>
-              <option value="invoice">Invoice</option>
-              <option value="payroll">Payroll</option>
-            </select>
+              onChange={setPurpose}
+              options={[
+                { value: 'vendor', label: 'Vendor' },
+                { value: 'invoice', label: 'Invoice' },
+                { value: 'payroll', label: 'Payroll' },
+              ]}
+            />
           </Field>
           <Field label={purpose === 'payroll' ? 'Period' : 'Reference'} htmlFor="reference">
             <TextInput

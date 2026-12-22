@@ -13,11 +13,12 @@ import {
 } from '@thrue/ops-guard'
 import { PauseIcon, PlayIcon, PlusIcon, RefreshCwIcon, Trash2Icon } from 'lucide-react'
 import { type FormEvent, useCallback, useState } from 'react'
-import { Field, field, Submit, TextInput, useAction, useLoad } from '@/components/form'
+import { Field, Submit, TextInput, useAction, useLoad } from '@/components/form'
 import { Banner, Card, Empty, PageHeader } from '@/components/pieces'
 import { useSession } from '@/components/session'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Choice } from '@/components/ui/choice'
 import { explain, formatTime, label } from '@/lib/text'
 import { cn } from '@/lib/utils'
 
@@ -120,18 +121,18 @@ function NewSchedule({ onDone }: { onDone: () => Promise<void> }) {
             />
           </Field>
           <Field label="Repeat" htmlFor="every">
-            <select
+            <Choice
               id="every"
-              className={cn(field, 'h-9')}
               disabled={preview}
               value={every}
-              onChange={e => setEvery(e.target.value as Every)}
-            >
-              <option value="once">Once</option>
-              <option value="daily">Daily</option>
-              <option value="weekly">Weekly</option>
-              <option value="monthly">Monthly</option>
-            </select>
+              onChange={setEvery}
+              options={[
+                { value: 'once', label: 'Once' },
+                { value: 'daily', label: 'Daily' },
+                { value: 'weekly', label: 'Weekly' },
+                { value: 'monthly', label: 'Monthly' },
+              ]}
+            />
           </Field>
           <Field label="First run (UTC)" htmlFor="start">
             <TextInput

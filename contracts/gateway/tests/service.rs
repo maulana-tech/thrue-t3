@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{json, Value};
 use thrue_gateway::core::{self, maps, Host};
-use thrue_gateway::{ai_guard, audit, ops_guard, pay, sec_guard};
+use thrue_gateway::{ai_guard, audit, id, ops_guard, pay, sec_guard};
 
 type Call = fn(&Fake, Option<&[u8]>) -> Result<Vec<u8>, String>;
 type Post = Box<dyn Fn(&Value) -> Result<(u16, Vec<u8>), String>>;
@@ -932,4 +932,125 @@ fn an_invoice_is_its_items_total_and_is_paid_once() {
     assert_eq!((again["payment"]["status"].as_str(), again["payment"]["reason"].as_str()), (Some("outside_terms"), Some("already_paid")));
     f.user.set(1);
     assert_eq!(f.call(pay::link_list, json!({})).unwrap()["links"][0]["paid_count"], 1);
+}
+
+/// A wallet's `personal_sign` of `message`, with the key the test chooses.
+fn sign_as(key_byte: u8, message: &str) -> (String, String) {
+    use k256::ecdsa::SigningKey;
+    use sha3::{Digest, Keccak256};
+    let key = SigningKey::from_slice(&[key_byte; 32]).unwrap();
+    let point = key.verifying_key().to_encoded_point(false);
+    let address = format!("0x{}", hex::encode(&Keccak256::digest(&point.as_bytes()[1..])[12..]));
+    let mut prefixed = format!("\x19Ethereum Signed Message:\n{}", message.len()).into_bytes();
+    prefixed.extend_from_slice(message.as_bytes());
+    let (sig, rec) = key.sign_prehash_recoverable(&Keccak256::digest(&prefixed)).unwrap();
+    let mut raw = sig.to_bytes().to_vec();
+    raw.push(rec.to_byte() + 27);
+    (address, format!("0x{}", hex::encode(raw)))
+}
+
+fn prove_wallet(f: &Fake, key_byte: u8) -> Result<Value, String> {
+    let subject = hex::encode([f.user.get(); 20]);
+    let at = f.now.get();
+    let (address, _) = sign_as(key_byte, "");
+    let (_, signature) = sign_as(key_byte, &id::wallet_message(&address, &subject, at));
+    f.call(id::id_wallet_add, json!({ "address": address, "issued_at": at, "signature": signature }))
+}
+
+#[test]
+fn a_wallet_is_proven_only_by_its_own_signature_for_this_account() {
+    let f = fake();
+    f.now.set(1_800_000_000);
+    let (address, _) = sign_as(7, "");
+    let added = prove_wallet(&f, 7).unwrap();
+    assert_eq!(added["identity"]["wallets"][0]["address"], address);
+
+    // a signature made for another account, or by another key, or long ago
+    let at = f.now.get();
+    let (_, for_other) = sign_as(7, &id::wallet_message(&address, &hex::encode([9u8; 20]), at));
+    let try_add = |sig: &str, at: u64| f.call(id::id_wallet_add, json!({ "address": address, "issued_at": at, "signature": sig }));
+    assert!(try_add(&for_other, at).unwrap_err().contains("bad_signature"));
+    let (_, by_other_key) = sign_as(8, &id::wallet_message(&address, &hex::encode([1u8; 20]), at));
+    assert!(try_add(&by_other_key, at).unwrap_err().contains("bad_signature"));
+    assert!(try_add("0x00", at).unwrap_err().contains("bad_signature"));
+    assert!(try_add(&for_other, at - 2 * 86_400).unwrap_err().contains("signature_expired"));
+
+    // the wallet belongs to one account at a time
+    f.user.set(2);
+    assert!(prove_wallet(&f, 7).unwrap_err().contains("wallet_taken"));
+    f.user.set(1);
+    f.call(id::id_wallet_remove, json!({ "address": address })).unwrap();
+    f.user.set(2);
+    assert!(prove_wallet(&f, 7).is_ok(), "free again once removed");
+    f.agent.set(true);
+    assert!(prove_wallet(&f, 8).unwrap_err().contains("owner_only"));
+}
+
+#[test]
+fn a_proof_says_only_what_holds_and_anyone_with_its_id_can_check_it() {
+    let f = fake();
+    f.now.set(1_800_000_000);
+    f.put(maps::SANCTIONS, "current", br#"{"version":"ofac-3","addresses":["0xbad"]}"#).unwrap();
+    let prove = |claims: Value| f.call(id::id_prove, json!({ "claims": claims, "note": "for Acme onboarding" }));
+    assert!(prove(json!([{ "type": "registered" }])).unwrap_err().contains("no_profile"));
+    let profile = json!({ "kind": "business", "legal_name": "  PT  Contoh Maju ", "country": "id", "registration_number": "NIB-123", "tax_id": "01.234" });
+    let set = f.call(id::id_set, json!({ "base_version": 0, "profile": profile })).unwrap();
+    assert_eq!(set["identity"]["profile"]["legal_name"], "PT Contoh Maju");
+    assert_eq!(set["identity"]["profile"]["country"], "ID");
+    assert!(f.call(id::id_set, json!({ "base_version": 0, "profile": profile })).unwrap_err().contains("id_changed"));
+    prove_wallet(&f, 7).unwrap();
+    let (address, _) = sign_as(7, "");
+
+    assert!(prove(json!([{ "type": "country", "in": ["SG"] }])).unwrap_err().contains("claim_does_not_hold"), "a false claim is refused");
+    assert!(prove(json!([{ "type": "known_for_days", "at_least": 30 }])).unwrap_err().contains("claim_does_not_hold"));
+    let made = prove(json!([
+        { "type": "kind", "is": "business" },
+        { "type": "country", "in": ["ID", "SG"] },
+        { "type": "registered" },
+        { "type": "legal_name", "is": "pt contoh maju" },
+        { "type": "controls_wallet", "address": address },
+        { "type": "not_sanctioned" }
+    ]))
+    .unwrap();
+    let proof = &made["proof"];
+    let id = proof["id"].as_str().unwrap().to_string();
+    let bases: Vec<&str> = proof["claims"].as_array().unwrap().iter().map(|c| c["basis"].as_str().unwrap()).collect();
+    assert_eq!(bases, ["declared", "declared", "declared", "declared", "checked", "checked"]);
+    assert_eq!(proof["screening_version"], "ofac-3");
+    let text = proof.to_string();
+    assert!(!text.contains("NIB-123") && !text.contains("01.234"), "a proof never holds the profile: {text}");
+
+    // anyone, signed in or not
+    f.user.set(0);
+    let seen = f.call(id::id_verify, json!({ "id": id })).unwrap();
+    assert_eq!(seen["state"], "valid");
+    assert_eq!(seen["proof"]["did"], format!("did:t3n:{}", hex::encode([1u8; 20])));
+    assert!(f.call(id::id_verify, json!({ "id": "0000000000000000" })).unwrap_err().contains("not_found"));
+    f.user.set(1);
+    f.call(id::id_revoke, json!({ "id": id })).unwrap();
+    f.user.set(0);
+    assert_eq!(f.call(id::id_verify, json!({ "id": id })).unwrap()["state"], "revoked");
+    f.user.set(2);
+    assert!(f.call(id::id_get, json!({})).unwrap()["identity"]["profile"].is_null(), "only the owner reads the profile");
+}
+
+#[test]
+fn a_policy_can_pay_only_proven_wallets() {
+    let f = fake();
+    f.now.set(1_800_000_000);
+    f.put(maps::SANCTIONS, "current", br#"{"version":"ofac-3","addresses":[]}"#).unwrap();
+    // a vendor proves its wallet in its own account
+    f.user.set(2);
+    prove_wallet(&f, 7).unwrap();
+    let (proven, _) = sign_as(7, "");
+    let (unproven, _) = sign_as(8, "");
+    f.user.set(1);
+    let mut rules = json!({ "allowlist": [proven, unproven, "acme"], "limits": { "USDC": { "approve_above": 1000, "deny_above": 5000, "daily_max": 9000 } }, "verified_wallets_only": true });
+    f.policy(0, rules.clone()).unwrap();
+    assert_eq!(verdict(&f.pay("id-pay-1", &proven, 10)), ("allowed", "within_policy"));
+    assert_eq!(verdict(&f.pay("id-pay-2", &unproven, 10)), ("denied", "unverified_counterparty"));
+    assert_eq!(verdict(&f.pay("id-pay-3", "acme", 10)), ("denied", "unverified_counterparty"), "a name cannot be proven");
+    rules["verified_wallets_only"] = json!(false);
+    f.policy(1, rules).unwrap();
+    assert_eq!(verdict(&f.pay("id-pay-4", &unproven, 10)), ("allowed", "within_policy"));
 }

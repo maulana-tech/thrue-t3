@@ -27,6 +27,7 @@ import { useSession } from '@/components/session'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { toast } from '@/components/ui/toast'
 import { ago, type Chat, type ChatMessage, loadChats, newChat, OPEN_CHAT, saveChats, titleOf } from '@/lib/chats'
 import { errorText, explain } from '@/lib/text'
 import { cn } from '@/lib/utils'
@@ -516,6 +517,7 @@ function Answer({ message: m }: { message: Extract<ChatMessage, { role: 'assista
   const hidden = useMemo(() => m.redactions.reduce((n, c) => n + c.count, 0), [m.redactions])
   const copy = async () => {
     await navigator.clipboard.writeText(m.content)
+    toast.ok('Answer copied')
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }

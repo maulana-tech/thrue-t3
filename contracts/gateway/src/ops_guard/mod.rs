@@ -183,6 +183,14 @@ pub fn guard_action(h: &impl Host, input: Option<&[u8]>) -> Reply {
     receipt_reply(h, &receipt, audit_ref)
 }
 
+/// Which lines pay a proven wallet; only read when the policy asks for it.
+fn proven_lines(h: &impl Host, policy: Option<&Policy>, lines: &[Line]) -> Result<Vec<bool>, String> {
+    if !policy.is_some_and(|p| p.rules.verified_wallets_only) {
+        return Ok(Vec::new());
+    }
+    lines.iter().map(|l| crate::id::proven(h, &l.counterparty)).collect()
+}
+
 /// The decision itself, shared by guard-action and the scheduler. The audit reference is None for a repeated request.
 pub(crate) fn guard(h: &impl Host, c: &Caller, req: GuardInput) -> Result<(Receipt, Option<String>), String> {
     let key = format!("{}:{}", c.subject, req.request_id);
@@ -203,7 +211,8 @@ pub(crate) fn guard(h: &impl Host, c: &Caller, req: GuardInput) -> Result<(Recei
     };
     let agent_did = agent.as_ref().map(|a| format!("did:t3n:{a}"));
     let call = agent_did.as_deref().map(|did| AgentCall { did, spent: agent_spent });
-    let mut verdict = rules::decide_for(policy.as_ref(), sanctions.as_ref(), &req.currency, &req.lines, spent, call);
+    let proven = proven_lines(h, policy.as_ref(), &req.lines)?;
+    let mut verdict = rules::decide_for(policy.as_ref(), sanctions.as_ref(), &req.currency, &req.lines, spent, call, &proven);
     let reference = reference_key(&c.subject, &req);
     if let (Some(k), true) = (&reference, verdict.decision != Decision::Denied) {
         if let Some(holder) = load::<String>(h, maps::REFERENCES, k)? {
@@ -282,7 +291,8 @@ pub fn resolve_action(h: &impl Host, input: Option<&[u8]>) -> Reply {
             None => 0,
         };
         let call = agent.as_ref().map(|_| AgentCall { did: &r.requested_by, spent: agent_spent });
-        let mut verdict = rules::decide_for(policy.as_ref(), sanctions.as_ref(), &r.currency, &r.lines, spent, call);
+        let proven = proven_lines(h, policy.as_ref(), &r.lines)?;
+        let mut verdict = rules::decide_for(policy.as_ref(), sanctions.as_ref(), &r.currency, &r.lines, spent, call, &proven);
         // the owner approving is the approval the rules asked for
         if verdict.decision == Decision::ApprovalRequired {
             verdict.decision = Decision::Allowed;

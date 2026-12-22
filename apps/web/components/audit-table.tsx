@@ -12,6 +12,7 @@ const ACTION: Record<AuditEntry['action'], string> = {
   resolve_action: 'Approval decision',
   link_payment: 'Payment link paid',
   payout: 'Payroll line paid',
+  id_proof: 'Identity proof made',
 }
 const TONE: Record<string, 'ok' | 'warn' | 'neutral'> = {
   ok: 'ok',
@@ -23,6 +24,7 @@ const TONE: Record<string, 'ok' | 'warn' | 'neutral'> = {
   expired: 'neutral',
   paid: 'ok',
   outside_terms: 'warn',
+  issued: 'ok',
 }
 
 export function Counts({ counts }: { counts: Count[] }) {

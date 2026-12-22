@@ -5,6 +5,7 @@ import { type ClipboardEvent, type KeyboardEvent, useCallback, useEffect, useSta
 import { field } from '@/components/form'
 import { useSession } from '@/components/session'
 import { Button } from '@/components/ui/button'
+import { toast } from '@/components/ui/toast'
 import { errorText } from '@/lib/text'
 import { cn } from '@/lib/utils'
 
@@ -69,6 +70,7 @@ export function HiddenWords({ compact = false }: { compact?: boolean }) {
       setLocal(s.terms)
       setDraft('')
       setState({ done: true })
+      toast.ok('Words saved', `${s.terms.length} hidden in every ask and chat`)
     } catch (e) {
       setState({ error: errorText(e) })
     }
@@ -88,14 +90,17 @@ export function HiddenWords({ compact = false }: { compact?: boolean }) {
       )}
       <div className={cn(field, 'flex min-h-10 flex-wrap items-center gap-1.5 py-1.5')}>
         {terms.map(t => (
-          <span key={t} className="inline-flex items-center gap-1 rounded-md bg-info px-2 py-0.5 text-xs text-info-foreground">
+          <span
+            key={t}
+            className="inline-flex items-center gap-1 rounded-md bg-info px-2 py-0.5 text-xs text-info-foreground animate-in fade-in-0 zoom-in-90 duration-200"
+          >
             {t}
             <button
               type="button"
               onClick={() => setLocal(terms.filter(x => x !== t))}
               aria-label={`Remove ${t}`}
               disabled={preview}
-              className="opacity-70 hover:opacity-100"
+              className="rounded-sm opacity-70 transition-[opacity,transform] hover:scale-110 hover:opacity-100"
             >
               <XIcon className="size-3" />
             </button>
@@ -118,11 +123,15 @@ export function HiddenWords({ compact = false }: { compact?: boolean }) {
           Sealed in the enclave for your account and hidden in every ask and chat, also an agent’s. Enter or a comma adds one.
         </p>
         {(dirty || draft.trim()) && (
-          <Button size="sm" onClick={() => void save()} disabled={state.busy || preview}>
+          <Button
+            size="sm"
+            className="animate-in fade-in-0 zoom-in-95 duration-200"
+            onClick={() => void save()}
+            disabled={state.busy || preview}
+          >
             {state.busy ? <LoaderIcon className="animate-spin" /> : <CheckIcon />} Save list
           </Button>
         )}
-        {state.done && !dirty && <span className="text-xs text-primary">Saved</span>}
       </div>
       {state.error && (
         <p className="text-xs text-destructive" role="alert">

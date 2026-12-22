@@ -20,6 +20,8 @@ import { Field, Submit, TextInput, useAction, useLoad } from '@/components/form'
 import { Banner, Card, Empty, PageHeader, Stat } from '@/components/pieces'
 import { useSession } from '@/components/session'
 import { Button } from '@/components/ui/button'
+import { Confirm } from '@/components/ui/confirm'
+import { toast } from '@/components/ui/toast'
 import { formatTime } from '@/lib/text'
 import { cn } from '@/lib/utils'
 
@@ -55,10 +57,11 @@ function Copy({ text, label }: { text: string; label: string }) {
       onClick={async () => {
         await navigator.clipboard.writeText(text)
         setDone(true)
+        toast.ok('Copied')
         setTimeout(() => setDone(false), 1500)
       }}
     >
-      {done ? <CheckIcon /> : <CopyIcon />}
+      {done ? <CheckIcon key="done" className="animate-in zoom-in-50 duration-200" /> : <CopyIcon />}
     </Button>
   )
 }
@@ -111,11 +114,13 @@ export default function AgentsPage() {
     const own = asks && endpoint.trim() ? parseEndpoint(endpoint) : undefined
     if (own === null) throw new Error('Enter the model endpoint as an address such as https://api.example.com/v1.')
     await agents.allow(agent.trim(), functions, { days, hosts: own ? [own.host] : [] })
+    toast.ok('Agent allowed', `${shortDid(agent.trim())} for ${days} day${days === 1 ? '' : 's'}`)
     setAgent('')
     await reload()
   })
   const revoke = useAction(async (target: string) => {
     await agents.revoke(target)
+    toast.info('Access removed', shortDid(target))
     await reload()
   })
   const submit = (e: FormEvent) => {
@@ -184,7 +189,10 @@ await call('guard-action', {
               {list.map(a => {
                 const act = activity.get(a.did)
                 return (
-                  <li key={a.did} className="grid gap-3 rounded-xl border p-4">
+                  <li
+                    key={a.did}
+                    className="grid gap-3 rounded-xl border p-4 transition-shadow animate-in fade-in-0 slide-in-from-bottom-1 duration-300 hover:shadow-sm"
+                  >
                     <div className="flex items-center gap-3">
                       <span
                         className="grid size-9 shrink-0 place-items-center rounded-full text-white"
@@ -206,15 +214,16 @@ await call('guard-action', {
                             : 'No recent actions'}
                         </span>
                       </span>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="text-destructive"
-                        disabled={locked || revoke.pending}
-                        onClick={() => revoke.start(a.did)}
+                      <Confirm
+                        title="Remove this agent's access?"
+                        body="It stops at once. Anything it already did stays in your history."
+                        action="Remove access"
+                        onConfirm={() => void revoke.start(a.did)}
                       >
-                        <Trash2Icon /> Remove
-                      </Button>
+                        <Button size="sm" variant="ghost" className="text-destructive" disabled={locked || revoke.pending}>
+                          <Trash2Icon /> Remove
+                        </Button>
+                      </Confirm>
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                       {a.functions.map(f => {
@@ -362,7 +371,7 @@ await call('guard-action', {
               </div>
               <span className="text-xs text-muted-foreground">T3N allows at most 89 days. Allow it again before it ends.</span>
             </fieldset>
-            <Submit pending={allow.pending} disabled={locked} icon={<BotIcon />} className="justify-self-start">
+            <Submit pending={allow.pending} done={allow.done} disabled={locked} icon={<BotIcon />} className="justify-self-start">
               Allow
             </Submit>
             {allow.error && (

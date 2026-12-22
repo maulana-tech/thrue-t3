@@ -25,6 +25,7 @@ import { Banner, Card, Empty, PageHeader } from '@/components/pieces'
 import { useSession } from '@/components/session'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { toast } from '@/components/ui/toast'
 import { loadChats, newChat, OPEN_CHAT, saveChats, titleOf } from '@/lib/chats'
 import { SAMPLE } from '@/lib/preview'
 import { explain } from '@/lib/text'
@@ -89,6 +90,7 @@ export default function AskPage() {
   const copy = async (text: string) => {
     await navigator.clipboard.writeText(text)
     setCopied(true)
+    toast.ok('Answer copied')
     setTimeout(() => setCopied(false), 1500)
   }
   /** Carries this task and its answer into a new conversation. */

@@ -5,6 +5,7 @@ pub mod ai_guard;
 pub mod audit;
 pub mod core;
 pub mod detect;
+pub mod id;
 pub mod ops_guard;
 pub mod pay;
 pub mod sec_guard;
@@ -12,7 +13,7 @@ pub mod sec_guard;
 #[cfg(all(target_arch = "wasm32", feature = "component"))]
 mod guest {
     use crate::core::Host;
-    use crate::{ai_guard, audit, core, ops_guard, pay, sec_guard};
+    use crate::{ai_guard, audit, core, id, ops_guard, pay, sec_guard};
 
     wit_bindgen::generate!({
         world: "thrue-gateway",
@@ -138,6 +139,31 @@ mod guest {
         }
         fn payouts(req: GenericInput) -> Result<Vec<u8>, String> {
             core::with_user(&Node, req.input.as_deref(), |h, i| pay::payouts(h, i))
+        }
+        fn id_get(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| id::id_get(h, i))
+        }
+        fn id_set(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| id::id_set(h, i))
+        }
+        fn id_wallet_add(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| id::id_wallet_add(h, i))
+        }
+        fn id_wallet_remove(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| id::id_wallet_remove(h, i))
+        }
+        fn id_prove(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| id::id_prove(h, i))
+        }
+        fn id_proofs(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| id::id_proofs(h, i))
+        }
+        fn id_revoke(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| id::id_revoke(h, i))
+        }
+        // public: the proof id is what its owner shares
+        fn id_verify(req: GenericInput) -> Result<Vec<u8>, String> {
+            id::id_verify(&Node, req.input.as_deref())
         }
         // public: the code is what the owner shares, and the chain decides what was paid
         fn link_get(req: GenericInput) -> Result<Vec<u8>, String> {

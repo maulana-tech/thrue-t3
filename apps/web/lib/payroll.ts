@@ -91,3 +91,39 @@ export const SAMPLE_CSV = `name, wallet, amount
 Ana Putri, 0x1111111111111111111111111111111111111111, 2500.00
 Budi Santoso, 0x2222222222222222222222222222222222222222, 1800.00
 Citra Dewi, 0x3333333333333333333333333333333333333333, 2100.50`
+
+/** One person as typed into the payroll form. */
+export type Draft = { id: number; name: string; wallet: string; amount: string }
+export type DraftErrors = { name?: string; wallet?: string; amount?: string }
+
+/** What is wrong with each row, by field; an empty row is skipped, not an error. */
+export function checkDrafts(rows: readonly Draft[]): { errors: Map<number, DraftErrors>; filled: Draft[] } {
+  const errors = new Map<number, DraftErrors>()
+  const seen = new Map<string, number>()
+  const filled = rows.filter(r => r.name.trim() || r.wallet.trim() || r.amount.trim())
+  filled.forEach((r, i) => {
+    const e: DraftErrors = {}
+    const wallet = r.wallet.trim().toLowerCase()
+    if (!r.name.trim()) e.name = 'Add a name'
+    if (!wallet) e.wallet = 'Add the wallet'
+    else if (!isAddress(wallet)) e.wallet = 'A wallet is 0x and 40 characters'
+    else if (seen.has(wallet)) e.wallet = `Same wallet as person ${(seen.get(wallet) ?? 0) + 1}`
+    else seen.set(wallet, i)
+    if (!r.amount.trim()) e.amount = 'Add the amount'
+    else if (centsOf(r.amount) === null) e.amount = 'Such as 2500 or 2500.50'
+    if (e.name || e.wallet || e.amount) errors.set(r.id, e)
+  })
+  return { errors, filled }
+}
+
+/** The people of the last run, so next month starts from them. Kept in this browser only. */
+const teamSlot = (did: string) => `tt-payroll-team:${did}`
+export const saveTeam = (did: string, rows: readonly Omit<Draft, 'id'>[]) => localStorage.setItem(teamSlot(did), JSON.stringify(rows))
+export function loadTeam(did: string): Omit<Draft, 'id'>[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(teamSlot(did)) ?? '[]')
+    return Array.isArray(v) ? v : []
+  } catch {
+    return []
+  }
+}

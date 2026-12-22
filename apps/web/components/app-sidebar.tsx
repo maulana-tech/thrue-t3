@@ -2,6 +2,7 @@
 import {
   BotIcon,
   CalendarClockIcon,
+  FingerprintIcon,
   GavelIcon,
   HistoryIcon,
   HouseIcon,
@@ -55,6 +56,7 @@ const GROUPS = [
   {
     label: 'Account',
     items: [
+      { title: 'Identity', href: '/app/identity', icon: FingerprintIcon },
       { title: 'Agents', href: '/app/agents', icon: BotIcon },
       { title: 'History', href: '/app/history', icon: HistoryIcon },
     ],

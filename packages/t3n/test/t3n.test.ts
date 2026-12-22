@@ -214,6 +214,7 @@ test('the sponsor reads the chain only for link payments and payouts', () => {
       ['safe-chat', ['api.featherless.ai']],
       ['link-get', undefined],
       ['link-pay', ['sepolia.base.org']],
+      ['id-verify', undefined],
       ['payout-confirm', ['sepolia.base.org']],
     ],
   )

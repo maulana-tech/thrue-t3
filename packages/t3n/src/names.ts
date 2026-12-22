@@ -21,6 +21,10 @@ export const MAPS = {
   chainTxs: 'tt-chain-txs',
   payouts: 'tt-payouts',
   terms: 'tt-terms',
+  id: 'tt-id',
+  idWallets: 'tt-id-wallets',
+  idProofs: 'tt-id-proofs',
+  idProofIds: 'tt-id-proof-ids',
 } as const
 
 /** Written by the operator, read by the contract. The contract itself may not write them. */
@@ -48,6 +52,13 @@ export const USER_FUNCTIONS = [
   'link-payments',
   'payout-confirm',
   'payouts',
+  'id-get',
+  'id-set',
+  'id-wallet-add',
+  'id-wallet-remove',
+  'id-prove',
+  'id-proofs',
+  'id-revoke',
   'history',
 ] as const
 
@@ -58,7 +69,7 @@ export const AGENT_FUNCTIONS = ['safe-llm-call', 'safe-chat', 'scan', 'guard-act
 export const MODEL_FUNCTIONS: readonly string[] = ['safe-llm-call', 'safe-chat']
 
 /** Anyone may call these: a link's code is what its owner shares, and the chain decides what was paid. */
-export const PUBLIC_FUNCTIONS = ['link-get', 'link-pay'] as const
+export const PUBLIC_FUNCTIONS = ['link-get', 'link-pay', 'id-verify'] as const
 
 /** The chain the gateway reads transfers from, and the functions that read it. */
 export const CHAIN_HOST = 'sepolia.base.org'

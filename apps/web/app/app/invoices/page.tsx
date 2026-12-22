@@ -7,6 +7,8 @@ import { Banner, Card, Empty, PageHeader, Stat } from '@/components/pieces'
 import { useSession } from '@/components/session'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Confirm } from '@/components/ui/confirm'
+import { toast } from '@/components/ui/toast'
 import { closeLink, createLink, day, type Link, listLinks, money, parseAmount, short, stateOf, totalOf } from '@/lib/links'
 
 type Row = { id: number; description: string; quantity: string; price: string }
@@ -65,6 +67,7 @@ function NewInvoice({ existing, onDone }: { existing: readonly Link[]; onDone: (
     setRows([blank()])
     setNotes('')
     onDone(link)
+    toast.ok(`${num} created`, `${money(link.amount_minor ?? 0, 'USDC')} to ${billTo.trim().split('\n')[0]}`)
   })
   const useMine = useAction(async () => {
     const a = await connectedAddress()
@@ -113,7 +116,7 @@ function NewInvoice({ existing, onDone }: { existing: readonly Link[]; onDone: (
             <span>Price, USDC</span>
           </div>
           {rows.map((r, i) => (
-            <div key={r.id} className="grid grid-cols-[1fr_4rem_6.5rem_2rem] gap-2">
+            <div key={r.id} className="grid grid-cols-[1fr_4rem_6.5rem_2rem] gap-2 animate-in fade-in-0 slide-in-from-top-1 duration-200">
               <TextInput
                 aria-label={`Item ${i + 1} description`}
                 maxLength={200}
@@ -152,7 +155,10 @@ function NewInvoice({ existing, onDone }: { existing: readonly Link[]; onDone: (
               <PlusIcon /> Add item
             </Button>
             <p className="text-sm">
-              Total <span className="font-medium">{total ? money(total, 'USDC') : '–'}</span>
+              Total{' '}
+              <span key={total ?? 0} className="inline-block font-medium tabular-nums animate-in fade-in-0 zoom-in-95 duration-200">
+                {total ? money(total, 'USDC') : '–'}
+              </span>
             </p>
           </div>
         </fieldset>
@@ -197,7 +203,7 @@ function NewInvoice({ existing, onDone }: { existing: readonly Link[]; onDone: (
             {create.error}
           </Banner>
         )}
-        <Submit pending={create.pending} disabled={preview} icon={<ReceiptIcon />} className="justify-self-start">
+        <Submit pending={create.pending} done={create.done} disabled={preview} icon={<ReceiptIcon />} className="justify-self-start">
           Create invoice
         </Submit>
       </form>
@@ -211,12 +217,13 @@ function InvoiceRow({ link, now, onChanged }: { link: Link; now: number; onChang
   const inv = link.invoice
   const voidIt = useAction(async () => {
     await closeLink(call, link.code)
+    toast.info(`${link.invoice?.number} voided`)
     onChanged()
   })
   if (!inv) return null
   const state = stateOf(link, now)
   return (
-    <li className="grid gap-3 p-4">
+    <li className="grid gap-3 p-4 transition-colors animate-in fade-in-0 duration-300 hover:bg-muted/30">
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-2">
@@ -242,15 +249,16 @@ function InvoiceRow({ link, now, onChanged }: { link: Link; now: number; onChang
           Payments
         </Button>
         {(state === 'open' || state === 'overdue') && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="ml-auto text-destructive"
-            onClick={() => void voidIt.start()}
-            disabled={voidIt.pending || preview}
+          <Confirm
+            title={`Void ${inv.number}?`}
+            body="The customer can no longer pay it. A transfer made later is still recorded, so you can refund it."
+            action="Void invoice"
+            onConfirm={() => void voidIt.start()}
           >
-            <XIcon /> Void
-          </Button>
+            <Button variant="ghost" size="sm" className="ml-auto text-destructive" disabled={voidIt.pending || preview}>
+              <XIcon /> Void
+            </Button>
+          </Confirm>
         )}
       </div>
       {voidIt.error && <p className="text-xs text-destructive">{voidIt.error}</p>}

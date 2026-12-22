@@ -46,6 +46,15 @@ interface contracts {
   // Payouts of cleared payments
   payout-confirm:  func(req: generic-input) -> result<list<u8>, string>;
   payouts:         func(req: generic-input) -> result<list<u8>, string>;
+
+  id-get:           func(req: generic-input) -> result<list<u8>, string>;
+  id-set:           func(req: generic-input) -> result<list<u8>, string>;
+  id-wallet-add:    func(req: generic-input) -> result<list<u8>, string>;
+  id-wallet-remove: func(req: generic-input) -> result<list<u8>, string>;
+  id-prove:         func(req: generic-input) -> result<list<u8>, string>;
+  id-proofs:        func(req: generic-input) -> result<list<u8>, string>;
+  id-revoke:        func(req: generic-input) -> result<list<u8>, string>;
+  id-verify:        func(req: generic-input) -> result<list<u8>, string>;
   // Audit
   history:        func(req: generic-input) -> result<list<u8>, string>;
   stats:          func(req: generic-input) -> result<list<u8>, string>;

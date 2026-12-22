@@ -39,6 +39,10 @@ pub mod maps {
     pub const PAYOUTS: &str = "tt-payouts";
     /// Each person's own words to hide.
     pub const TERMS: &str = "tt-terms";
+    pub const ID: &str = "tt-id";
+    pub const ID_WALLETS: &str = "tt-id-wallets";
+    pub const ID_PROOFS: &str = "tt-id-proofs";
+    pub const ID_PROOF_IDS: &str = "tt-id-proof-ids";
 }
 
 pub trait Host {

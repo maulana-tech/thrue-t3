@@ -7,6 +7,8 @@ import { Banner, Card, Empty, PageHeader, Stat } from '@/components/pieces'
 import { useSession } from '@/components/session'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Confirm } from '@/components/ui/confirm'
+import { toast } from '@/components/ui/toast'
 import { amountText, closeLink, createLink, type Link, listLinks, money, type NewLink, parseAmount, short, stateOf } from '@/lib/links'
 import { cn } from '@/lib/utils'
 
@@ -46,6 +48,7 @@ function NewLinkForm({ onDone }: { onDone: (l: Link) => void }) {
     setMemo('')
     setAmount('')
     onDone(link)
+    toast.ok('Link created', link.title)
     return link
   })
   const useMine = useAction(async () => {
@@ -126,7 +129,7 @@ function NewLinkForm({ onDone }: { onDone: (l: Link) => void }) {
             {create.error}
           </Banner>
         )}
-        <Submit pending={create.pending} disabled={preview} icon={<PlusIcon />} className="justify-self-start">
+        <Submit pending={create.pending} done={create.done} disabled={preview} icon={<PlusIcon />} className="justify-self-start">
           Create link
         </Submit>
       </form>
@@ -139,11 +142,12 @@ function LinkRow({ link, now, onClosed }: { link: Link; now: number; onClosed: (
   const [open, setOpen] = useState(false)
   const close = useAction(async () => {
     await closeLink(call, link.code)
+    toast.info('Link closed', link.title)
     onClosed()
   })
   const state = stateOf(link, now)
   return (
-    <li className="grid gap-3 p-4">
+    <li className="grid gap-3 p-4 transition-colors animate-in fade-in-0 duration-300 hover:bg-muted/30">
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-2">
@@ -174,15 +178,16 @@ function LinkRow({ link, now, onClosed }: { link: Link; now: number; onClosed: (
           Payments
         </Button>
         {state === 'open' && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="ml-auto text-destructive"
-            onClick={() => void close.start()}
-            disabled={close.pending || preview}
+          <Confirm
+            title="Close this link?"
+            body="Nobody can pay with it any more. A transfer made later is still recorded, as outside the terms."
+            action="Close link"
+            onConfirm={() => void close.start()}
           >
-            <XIcon /> Close
-          </Button>
+            <Button variant="ghost" size="sm" className="ml-auto text-destructive" disabled={close.pending || preview}>
+              <XIcon /> Close
+            </Button>
+          </Confirm>
         )}
       </div>
       {close.error && <p className="text-xs text-destructive">{close.error}</p>}

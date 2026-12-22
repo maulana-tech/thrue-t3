@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '@/components/ui/sidebar'
+import { toast } from '@/components/ui/toast'
 
 export function NavUser() {
   const { did, preview, signOut } = useSession()
@@ -21,6 +22,7 @@ export function NavUser() {
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(did)
+      toast.ok('DID copied')
       setCopied(true)
     } catch {
       // the DID is shown in full above the button, so it can still be selected

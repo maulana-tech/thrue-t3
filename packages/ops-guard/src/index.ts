@@ -19,6 +19,8 @@ export type Rules = {
   agent_limits?: AgentLimit[]
   /** Every agent request waits for the owner, however small. */
   agents_need_approval?: boolean
+  /** Pay only wallets whose holder proved control of them. Names cannot be proven. */
+  verified_wallets_only?: boolean
 }
 export type Policy = { version: number; updated_at: number; rules: Rules }
 

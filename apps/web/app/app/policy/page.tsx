@@ -100,11 +100,17 @@ function Editor({ policy, onSaved }: { policy: Policy | null; onSaved: () => Pro
   const [counterparties, setCounterparties] = useState(counterpartyText(policy?.rules))
   const [agents, setAgents] = useState(agentText(policy?.rules))
   const [agentsWait, setAgentsWait] = useState(policy?.rules.agents_need_approval ?? false)
+  const [verifiedOnly, setVerifiedOnly] = useState(policy?.rules.verified_wallets_only ?? false)
   const [rows, setRows] = useState<Row[]>(
     policy ? toRows(policy.rules.limits) : [{ id: rowId++, currency: 'USD', approve: '100.00', deny: '1000.00', daily: '2000.00' }],
   )
   const save = useAction(async () => {
-    const rules = { ...toRules(allowlist, rows, paused), ...special(counterparties, agents), agents_need_approval: agentsWait }
+    const rules = {
+      ...toRules(allowlist, rows, paused),
+      ...special(counterparties, agents),
+      agents_need_approval: agentsWait,
+      verified_wallets_only: verifiedOnly,
+    }
     await setPolicy(call, policy?.version ?? 0, rules)
     await onSaved()
   })
@@ -127,6 +133,21 @@ function Editor({ policy, onSaved }: { policy: Policy | null; onSaved: () => Pro
               onChange={e => setAllowlist(e.target.value)}
             />
           </Field>
+          <label className="mt-4 flex items-start gap-3 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 accent-primary"
+              disabled={preview}
+              checked={verifiedOnly}
+              onChange={e => setVerifiedOnly(e.target.checked)}
+            />
+            <span>
+              Only wallets their holder proved
+              <span className="block text-xs text-muted-foreground">
+                A payee proves its wallet under Identity by signing with it. Names and unproven addresses are refused.
+              </span>
+            </span>
+          </label>
         </Card>
         <Card title="How much" description="A currency that is not listed is refused.">
           <div className="grid gap-5">

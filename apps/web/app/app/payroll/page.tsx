@@ -2,25 +2,46 @@
 import { listPayments, mayPay, type Receipt, requestPayment } from '@thrue/ops-guard'
 import {
   ArrowLeftIcon,
-  CheckIcon,
+  ChevronDownIcon,
+  ClipboardPasteIcon,
+  DownloadIcon,
   ExternalLinkIcon,
   FileUpIcon,
+  HistoryIcon,
   Loader2Icon,
+  PlusIcon,
   RefreshCwIcon,
   ShieldCheckIcon,
+  Trash2Icon,
   WalletIcon,
 } from 'lucide-react'
 import NextLink from 'next/link'
-import { type ChangeEvent, type FormEvent, useCallback, useMemo, useState } from 'react'
+import { type ChangeEvent, type ClipboardEvent, type FormEvent, useCallback, useMemo, useState } from 'react'
 import { Field, Submit, TextArea, TextInput, useAction, useLoad } from '@/components/form'
 import { Banner, Card, Empty, PageHeader, Stat } from '@/components/pieces'
 import { useSession } from '@/components/session'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { toast } from '@/components/ui/toast'
 import { money, short } from '@/lib/links'
-import { confirmPayout, listPayouts, loadNames, type Payout, parsePeople, SAMPLE_CSV, saveNames } from '@/lib/payroll'
+import {
+  centsOf,
+  checkDrafts,
+  confirmPayout,
+  type Draft,
+  listPayouts,
+  loadNames,
+  loadTeam,
+  type Payout,
+  parsePeople,
+  SAMPLE_CSV,
+  saveNames,
+  saveTeam,
+} from '@/lib/payroll'
 import { errorText, explain } from '@/lib/text'
+import { cn } from '@/lib/utils'
 import { browserWallet, EXPLORER_TX, isTx, sendUsdc, untilOnChain } from '@/lib/wallet'
 
 const TONE = { allowed: 'ok', approved: 'ok', approval_required: 'warn', denied: 'bad', rejected: 'neutral', expired: 'neutral' } as const
@@ -35,122 +56,281 @@ const DECISION: Record<Receipt['decision'], string> = {
 const thisMonth = () => new Date().toISOString().slice(0, 7)
 const randomId = () => Math.random().toString(36).slice(2, 8)
 
+let draftId = 0
+const blank = (): Draft => ({ id: ++draftId, name: '', wallet: '', amount: '' })
+const fromPeople = (text: string): Draft[] =>
+  parsePeople(text).map(p => ({ id: ++draftId, name: p.name, wallet: p.wallet, amount: p.amount }))
+const monthName = (period: string) => {
+  const d = new Date(`${period}-01T00:00:00Z`)
+  return Number.isNaN(d.getTime()) ? period : d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+}
+const cell =
+  'h-9 w-full min-w-0 rounded-md border border-transparent bg-transparent px-2.5 text-sm transition-[border-color,background-color,box-shadow] outline-none placeholder:text-muted-foreground/70 hover:border-input focus:border-ring focus:bg-card focus:ring-3 focus:ring-ring/30 aria-invalid:border-destructive/60 aria-invalid:bg-destructive/5'
+
 function NewRun({ onMade }: { onMade: (r: Receipt) => void }) {
   const { call, did, preview } = useSession()
   const [period, setPeriod] = useState(thisMonth())
-  const [text, setText] = useState(preview ? SAMPLE_CSV : '')
-  const people = useMemo(() => parsePeople(text), [text])
-  const bad = people.filter(p => p.error).length
-  const total = people.reduce((n, p) => n + (p.amount_minor ?? 0), 0)
+  const [rows, setRows] = useState<Draft[]>(() => (preview ? fromPeople(SAMPLE_CSV) : [blank(), blank(), blank()]))
+  const [touched, setTouched] = useState(false)
+  const [pasteOpen, setPasteOpen] = useState(false)
+  const [pasteText, setPasteText] = useState('')
+  const team = useMemo(() => (typeof window === 'undefined' ? [] : loadTeam(did)), [did])
+  const { errors, filled } = useMemo(() => checkDrafts(rows), [rows])
+  const total = filled.reduce((n, r) => n + (centsOf(r.amount) ?? 0), 0)
+  const set = (id: number, patch: Partial<Draft>) => setRows(rs => rs.map(r => (r.id === id ? { ...r, ...patch } : r)))
+  const remove = (id: number) => setRows(rs => (rs.length > 1 ? rs.filter(r => r.id !== id) : [blank()]))
+  const fill = (drafts: Draft[], how: string) => {
+    if (!drafts.length) return toast.bad('Nothing to add', 'Each line needs a name, a wallet and an amount.')
+    setRows([...drafts, blank()])
+    toast.ok(`${drafts.length} ${drafts.length === 1 ? 'person' : 'people'} added`, how)
+  }
+
   const check = useAction(async () => {
-    if (!people.length || bad) throw new Error('Fix the rows marked in red first.')
-    if (people.length > 100) throw new Error('A payroll batch takes up to 100 people.')
+    setTouched(true)
+    if (!filled.length) throw new Error('Add at least one person.')
+    if (errors.size) throw new Error(`Fix the ${errors.size === 1 ? 'row' : `${errors.size} rows`} marked in red first.`)
+    if (filled.length > 100) throw new Error('A payroll batch takes up to 100 people.')
     const request_id = `payroll-${period.replace(/[^0-9a-z-]/gi, '')}-${randomId()}`
     const { receipt } = await requestPayment(call, {
       request_id,
       purpose: 'payroll',
       reference: period.trim(),
       currency: 'USDC',
-      lines: people.map(p => ({ counterparty: p.wallet, amount_minor: p.amount_minor! })),
+      lines: filled.map(r => ({ counterparty: r.wallet.trim().toLowerCase(), amount_minor: centsOf(r.amount) ?? 0 })),
     })
     saveNames(
       did,
       request_id,
-      people.map(p => p.name),
+      filled.map(r => r.name.trim()),
+    )
+    saveTeam(
+      did,
+      filled.map(({ name, wallet, amount }) => ({ name, wallet, amount })),
     )
     onMade(receipt)
   })
   const upload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
-    if (file) setText(await file.text())
+    if (file) fill(fromPeople(await file.text()), file.name)
     e.target.value = ''
+  }
+  const template = () => {
+    const url = URL.createObjectURL(new Blob([SAMPLE_CSV], { type: 'text/csv' }))
+    const a = Object.assign(document.createElement('a'), { href: url, download: 'payroll-template.csv' })
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+  /** Pasting several lines into a row, as from a spreadsheet, fills the table. */
+  const pasteRows = (e: ClipboardEvent<HTMLInputElement>) => {
+    const text = e.clipboardData.getData('text')
+    if (!text.includes('\n')) return
+    e.preventDefault()
+    fill(fromPeople(text), 'Pasted from the clipboard')
   }
   const submit = (e: FormEvent) => {
     e.preventDefault()
     void check.start()
   }
+  const show = (id: number) => (touched ? errors.get(id) : undefined)
+
   return (
     <Card
       title="New payroll"
-      description="USDC on Base Sepolia. Names stay in this browser; the enclave decides on wallets and amounts."
-      actions={
-        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs hover:bg-muted">
-          <FileUpIcon className="size-3.5" /> CSV file
-          <input type="file" accept=".csv,.tsv,.txt,text/csv" className="sr-only" onChange={upload} disabled={preview} />
-        </label>
-      }
+      description="Paid in USDC on Base Sepolia from your own wallet, after your policy clears the batch. Names stay in this browser."
     >
       <form onSubmit={submit} className="grid gap-5">
-        <Field label="Period" htmlFor="period" hint="The same period is never cleared twice.">
-          <TextInput id="period" required maxLength={40} value={period} onChange={e => setPeriod(e.target.value)} className="max-w-40" />
-        </Field>
-        <Field
-          label="People"
-          htmlFor="people"
-          hint={
-            <>
-              One per line: <span className="font-mono">name, wallet, amount</span>. Up to 100.{' '}
-              <button type="button" className="underline" onClick={() => setText(SAMPLE_CSV)}>
-                Show an example
-              </button>
-            </>
-          }
-        >
-          <TextArea
-            id="people"
-            rows={6}
-            value={text}
-            onChange={e => setText(e.target.value)}
-            className="font-mono text-xs"
-            placeholder={SAMPLE_CSV}
-            readOnly={preview}
-          />
-        </Field>
-        {people.length > 0 && (
-          <div className="overflow-x-auto rounded-lg border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Row</TableHead>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Wallet</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
-                  <TableHead>Check</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {people.map(p => (
-                  <TableRow key={p.row}>
-                    <TableCell className="text-muted-foreground">{p.row}</TableCell>
-                    <TableCell>{p.name || '–'}</TableCell>
-                    <TableCell className="font-mono text-xs" title={p.wallet}>
-                      {p.wallet ? short(p.wallet) : '–'}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {p.amount_minor ? money(p.amount_minor, '') : p.amount || '–'}
-                    </TableCell>
-                    <TableCell>
-                      {p.error ? (
-                        <span className="text-xs text-destructive">{p.error}</span>
-                      ) : (
-                        <CheckIcon className="size-4 text-primary" aria-label="ok" />
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <Field label="Pay period" htmlFor="period" hint="A period is cleared once.">
+            <input
+              id="period"
+              type="month"
+              required
+              value={period}
+              onChange={e => setPeriod(e.target.value)}
+              disabled={preview}
+              className="h-9 rounded-lg border border-input bg-card px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
+            />
+          </Field>
+          <div className="flex flex-wrap gap-2">
+            {team.length > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={preview}
+                onClick={() =>
+                  fill(
+                    team.map(t => ({ id: ++draftId, ...t })),
+                    'The same people as last time',
+                  )
+                }
+              >
+                <HistoryIcon /> Last run’s people
+              </Button>
+            )}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" disabled={preview}>
+                  <FileUpIcon /> Import
+                  <ChevronDownIcon className="transition-transform duration-200 group-aria-expanded/button:rotate-180" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-64">
+                <DropdownMenuItem asChild>
+                  <label className="cursor-pointer">
+                    <FileUpIcon /> Upload a CSV file
+                    <input type="file" accept=".csv,.tsv,.txt,text/csv" className="sr-only" onChange={upload} />
+                  </label>
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setPasteOpen(true)}>
+                  <ClipboardPasteIcon /> Paste from a spreadsheet
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={template}>
+                  <DownloadIcon /> Download the template
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+
+        {pasteOpen && (
+          <div className="grid gap-3 rounded-xl border border-dashed bg-muted/40 p-4 animate-in fade-in-0 slide-in-from-top-2 duration-200">
+            <p className="text-sm">
+              Copy the three columns from Excel or Google Sheets, <span className="font-medium">name, wallet, amount</span>, and paste them
+              here.
+            </p>
+            <TextArea
+              aria-label="Rows from a spreadsheet"
+              rows={4}
+              autoFocus
+              value={pasteText}
+              onChange={e => setPasteText(e.target.value)}
+              className="font-mono text-xs"
+              placeholder={SAMPLE_CSV.split('\n').slice(1).join('\n')}
+            />
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                onClick={() => {
+                  fill(fromPeople(pasteText), 'From the spreadsheet')
+                  setPasteText('')
+                  setPasteOpen(false)
+                }}
+              >
+                Add these people
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setPasteOpen(false)}>
+                Cancel
+              </Button>
+            </div>
           </div>
         )}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm">
-            {people.length} {people.length === 1 ? 'person' : 'people'} · <span className="font-medium">{money(total, 'USDC')}</span>
-            {bad > 0 && <span className="text-destructive"> · {bad} to fix</span>}
-          </p>
-          <Submit pending={check.pending} disabled={preview || !people.length || bad > 0} icon={<ShieldCheckIcon />}>
+
+        <div className="overflow-x-auto rounded-xl border">
+          <div className="min-w-[38rem]">
+            <div className="grid grid-cols-[2rem_1fr_1.4fr_9rem_2.25rem] items-center gap-2 border-b bg-muted/40 px-2 py-2 text-xs text-muted-foreground">
+              <span className="text-center">#</span>
+              <span className="px-2.5">Name</span>
+              <span className="px-2.5">Wallet address</span>
+              <span className="px-2.5 text-right">Amount, USDC</span>
+              <span />
+            </div>
+            <ul>
+              {rows.map((r, i) => {
+                const e = show(r.id)
+                return (
+                  <li
+                    key={r.id}
+                    className="group/row grid gap-0.5 border-b px-2 py-1.5 last:border-0 animate-in fade-in-0 slide-in-from-top-1 duration-200"
+                  >
+                    <div className="grid grid-cols-[2rem_1fr_1.4fr_9rem_2.25rem] items-center gap-2">
+                      <span className="text-center text-xs text-muted-foreground tabular-nums">{i + 1}</span>
+                      <input
+                        aria-label={`Person ${i + 1} name`}
+                        aria-invalid={!!e?.name}
+                        className={cell}
+                        placeholder={i === 0 ? 'Ana Putri' : 'Name'}
+                        value={r.name}
+                        readOnly={preview}
+                        onChange={ev => set(r.id, { name: ev.target.value })}
+                        onPaste={pasteRows}
+                      />
+                      <input
+                        aria-label={`Person ${i + 1} wallet`}
+                        aria-invalid={!!e?.wallet}
+                        className={cn(cell, 'font-mono text-xs')}
+                        placeholder={i === 0 ? '0x1a2b…' : '0x…'}
+                        spellCheck={false}
+                        value={r.wallet}
+                        readOnly={preview}
+                        onChange={ev => set(r.id, { wallet: ev.target.value.trim() })}
+                      />
+                      <input
+                        aria-label={`Person ${i + 1} amount`}
+                        aria-invalid={!!e?.amount}
+                        className={cn(cell, 'text-right tabular-nums')}
+                        placeholder={i === 0 ? '2500.00' : '0.00'}
+                        inputMode="decimal"
+                        value={r.amount}
+                        readOnly={preview}
+                        onChange={ev => set(r.id, { amount: ev.target.value })}
+                        onKeyDown={ev => {
+                          // Enter on the last amount starts the next person
+                          if (ev.key === 'Enter' && i === rows.length - 1) {
+                            ev.preventDefault()
+                            setRows(rs => [...rs, blank()])
+                          }
+                        }}
+                      />
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`Remove person ${i + 1}`}
+                        className="text-muted-foreground opacity-0 transition-opacity group-hover/row:opacity-100 focus-visible:opacity-100"
+                        disabled={preview}
+                        onClick={() => remove(r.id)}
+                      >
+                        <Trash2Icon />
+                      </Button>
+                    </div>
+                    {e && (
+                      <p className="pl-10 text-xs text-destructive animate-in fade-in-0">
+                        {[e.name, e.wallet, e.amount].filter(Boolean).join(' · ')}
+                      </p>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        </div>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="-mt-2 justify-self-start"
+          disabled={preview || rows.length >= 100}
+          onClick={() => setRows(rs => [...rs, blank()])}
+        >
+          <PlusIcon /> Add a person
+        </Button>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/50 px-4 py-3">
+          <div className="text-sm">
+            <p className="text-xs text-muted-foreground">{monthName(period)}</p>
+            <p>
+              {filled.length} {filled.length === 1 ? 'person' : 'people'} ·{' '}
+              <span key={total} className="inline-block font-medium tabular-nums animate-in fade-in-0 zoom-in-95 duration-200">
+                {money(total, 'USDC')}
+              </span>
+              {touched && errors.size > 0 && <span className="text-destructive"> · {errors.size} to fix</span>}
+            </p>
+          </div>
+          <Submit pending={check.pending} disabled={preview || !filled.length} icon={<ShieldCheckIcon />}>
             Check with your policy
           </Submit>
         </div>
+        <p className="-mt-2 text-xs text-muted-foreground">
+          Nothing is paid yet. Your policy decides on the whole batch first; then you pay each person from your wallet.
+        </p>
         {check.error && (
           <Banner tone="bad" role="alert">
             {check.error}

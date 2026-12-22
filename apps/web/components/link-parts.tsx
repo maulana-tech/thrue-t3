@@ -5,6 +5,7 @@ import { useLoad } from '@/components/form'
 import { useSession } from '@/components/session'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { toast } from '@/components/ui/toast'
 import { type LinkPayment, linkPayments, money, REASONS, short } from '@/lib/links'
 
 const EXPLORER = 'https://sepolia.basescan.org'
@@ -27,10 +28,11 @@ export function Copy({ text, label = 'Copy link' }: { text: string; label?: stri
       onClick={async () => {
         await navigator.clipboard.writeText(text)
         setDone(true)
+        toast.ok('Copied', <span className="font-mono">{text.length > 48 ? `${text.slice(0, 48)}…` : text}</span>)
         setTimeout(() => setDone(false), 1500)
       }}
     >
-      {done ? <CheckIcon /> : <CopyIcon />}
+      {done ? <CheckIcon key="done" className="animate-in zoom-in-50 duration-200" /> : <CopyIcon />}
       {done ? 'Copied' : label}
     </Button>
   )
@@ -44,7 +46,7 @@ export function Payments({ code }: { code: string }) {
   if (!data) return <p className="text-xs text-muted-foreground">Loading payments…</p>
   if (!data.payments.length) return <p className="text-xs text-muted-foreground">No payments yet.</p>
   return (
-    <ul className="divide-y rounded-lg border">
+    <ul className="divide-y rounded-lg border animate-in fade-in-0 slide-in-from-top-1 duration-200">
       {data.payments.map((p: LinkPayment) => (
         <li key={p.tx} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2.5 text-xs">
           <Badge tone={p.status === 'paid' ? 'ok' : 'warn'}>{p.status === 'paid' ? 'Paid' : 'Outside terms'}</Badge>
