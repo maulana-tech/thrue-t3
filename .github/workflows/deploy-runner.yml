@@ -1,0 +1,50 @@
+# Deploys the scheduler runner (apps/runner) to Cloudflare Workers.
+# Secrets: CLOUDFLARE_API_TOKEN (Workers edit), CLOUDFLARE_ACCOUNT_ID. Variables: THRUE_TENANT_DID, RUNNER_OWNER_DIDS.
+# The agent's API key is set once in Cloudflare, never here: npx wrangler@4 secret put AGENT_API_KEY
+name: Deploy runner
+
+on:
+  push:
+    branches: [main]
+    paths: ["apps/runner/**", "packages/t3n/**", ".github/workflows/deploy-runner.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-runner
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    steps:
+      - name: Check the Cloudflare credentials
+        id: creds
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then echo "CLOUDFLARE_API_TOKEN is not set: skipping the deploy"; echo "ok=false" >> "$GITHUB_OUTPUT"
+          else echo "ok=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.creds.outputs.ok == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.creds.outputs.ok == 'true'
+        with:
+          node-version: 24
+      - if: steps.creds.outputs.ok == 'true'
+        run: corepack enable && pnpm install --frozen-lockfile
+      - if: steps.creds.outputs.ok == 'true'
+        run: pnpm --filter @thrue/runner test
+      - name: Deploy
+        if: steps.creds.outputs.ok == 'true'
+        working-directory: apps/runner
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TENANT_DID: ${{ vars.THRUE_TENANT_DID }}
+          OWNER_DIDS: ${{ vars.RUNNER_OWNER_DIDS }}
+        run: npx -y wrangler@4 deploy --var "TENANT_DID:$TENANT_DID" --var "OWNER_DIDS:$OWNER_DIDS"

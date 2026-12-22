@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Enable pnpm
+        run: corepack enable
+      - name: Find the pnpm store
+        id: pnpm
+        run: echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip2,wasm32-unknown-unknown
+          components: clippy,rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            contracts/gateway
+            contracts/scan-engine
+      - run: pnpm install --frozen-lockfile
+      # lint, typecheck, unit tests, contract fmt/clippy/tests/wasm, web build
+      - run: pnpm verify
+      - name: The scan engine in the CLI matches the contract's rules
+        run: |
+          pnpm --filter thrue-scan build:engine
+          node packages/scan-cli/bin/thrue-scan.ts --version
+          pnpm --filter thrue-scan test
+      - name: The npm package installs and runs on its own
+        run: |
+          mkdir -p "$RUNNER_TEMP/pack" "$RUNNER_TEMP/try"
+          pnpm --filter thrue-scan pack --pack-destination "$RUNNER_TEMP/pack"
+          cd "$RUNNER_TEMP/try"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund "$RUNNER_TEMP"/pack/thrue-scan-*.tgz
+          printf 'const k = "sk_%s_51HxQ2eKz8Qw3rT6yU9iO0pA4sD7fG1hJ"\n' live > leak.ts
+          set +e
+          npx thrue-scan leak.ts
+          code=$?
+          set -e
+          test "$code" = 1 || { echo "expected exit 1 for a leaked key, got $code"; exit 1; }
+      - name: The scheduler runner bundles for Cloudflare Workers
+        working-directory: apps/runner
+        run: npx -y wrangler@4 deploy --dry-run --outdir "$RUNNER_TEMP/runner"

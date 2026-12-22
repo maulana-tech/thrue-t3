@@ -1,0 +1,30 @@
+# Thrue-Term scans its own pull requests with its own scanner (packages/scan-cli). Rules for this repository are in
+# .thrue-scan.json at the root.
+name: thrue-scan
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  scan:
+    name: Secrets and personal data
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./packages/scan-cli
+        with:
+          mode: all
+          fail-on: critical
+          # on main the whole repository is scanned; in a pull request only what it changes
+          changed-only: ${{ github.event_name == 'pull_request' }}
+          # code scanning needs GitHub Advanced Security on private repositories
+          sarif: ${{ github.event.repository.private == false }}
