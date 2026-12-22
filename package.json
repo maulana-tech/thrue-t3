@@ -19,8 +19,8 @@
     "contract:lint": "cargo clippy --manifest-path contracts/gateway/Cargo.toml --target-dir contracts/gateway/target/clippy --all-targets -- -D warnings",
     "contract:test": "cargo test --manifest-path contracts/gateway/Cargo.toml",
     "contract:build": "cargo build --manifest-path contracts/gateway/Cargo.toml --target-dir contracts/gateway/target/wasm --target wasm32-wasip2 --release",
-    "t3n": "node scripts/t3n.ts",
-    "e2e:live": "node scripts/e2e-live.ts"
+    "t3n": "node --env-file-if-exists=.env scripts/t3n.ts",
+    "e2e:live": "node --env-file-if-exists=.env scripts/e2e-live.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.8",

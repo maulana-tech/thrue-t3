@@ -4,6 +4,7 @@
 //   pnpm t3n sanctions <file>    publish the sanctions list: one address per line, # for comments
 //   pnpm t3n smoke               run all three guards once with invented data (spends credits)
 //   pnpm t3n stats               write public usage totals to apps/web/public/t3n-usage.json
+//   pnpm t3n balance             show the tenant's available T3N credits
 // Keys come from the environment (T3N_API_KEY, FEATHERLESS_API_KEY) and are never written to a file.
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
@@ -136,7 +137,13 @@ async function stats() {
   line(`${snapshot.calls} calls by ${snapshot.users} users`)
 }
 
-const commands: Record<string, (arg?: string) => Promise<void>> = { deploy, seal, sanctions, smoke, stats }
+async function balance() {
+  const { session } = await operator()
+  const b = await session.client.getBalance()
+  line(`${formatTokens(b.available)} credits available (reserved ${formatTokens(b.reserved)})`)
+}
+
+const commands: Record<string, (arg?: string) => Promise<void>> = { deploy, seal, sanctions, smoke, stats, balance }
 const [name = '', arg] = process.argv.slice(2)
 const command = Object.hasOwn(commands, name) ? commands[name] : undefined
 if (!command) {
