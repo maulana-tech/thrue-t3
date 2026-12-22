@@ -41,7 +41,7 @@ export function Options<T extends string>({
   return (
     <fieldset className="grid gap-1.5" disabled={disabled}>
       <legend className="mb-1.5 text-sm font-medium">{label}</legend>
-      <div className="grid gap-2 sm:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]">
+      <div className={cn('grid gap-2', options.length % 2 === 0 ? 'grid-cols-2' : 'sm:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]')}>
         {options.map(o => (
           <button
             key={o.value}
@@ -49,12 +49,20 @@ export function Options<T extends string>({
             aria-pressed={value === o.value}
             onClick={() => onChange(o.value)}
             className={cn(
-              'flex flex-col rounded-lg border p-3 text-left transition-colors disabled:opacity-60',
-              value === o.value ? 'border-primary ring-2 ring-ring' : 'hover:border-ring',
+              'relative flex flex-col rounded-lg border p-3 text-left transition-[border-color,background-color,box-shadow] duration-150 disabled:opacity-60',
+              value === o.value ? 'border-primary bg-info/30 ring-1 ring-primary' : 'hover:border-ring hover:bg-muted/40',
             )}
           >
-            <span className="block text-sm font-medium">{o.title}</span>
+            <span className="block pr-5 text-sm font-medium">{o.title}</span>
             <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">{o.body}</span>
+            <span
+              className={cn(
+                'absolute top-3 right-3 grid size-4 place-items-center rounded-full border transition-colors',
+                value === o.value && 'border-primary bg-primary text-primary-foreground',
+              )}
+            >
+              {value === o.value && <CheckIcon className="size-2.5 animate-in zoom-in-50" />}
+            </span>
           </button>
         ))}
       </div>

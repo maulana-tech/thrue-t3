@@ -1,6 +1,7 @@
 'use client'
 import {
   BadgeCheckIcon,
+  CheckIcon,
   ExternalLinkIcon,
   Loader2Icon,
   PlusIcon,
@@ -13,8 +14,9 @@ import {
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { Field, Options, Submit, TextInput, useAction, useLoad } from '@/components/form'
 import { Copy } from '@/components/link-parts'
-import { Banner, Card, Empty, PageHeader } from '@/components/pieces'
+import { Banner, Empty, PageHeader } from '@/components/pieces'
 import { useSession } from '@/components/session'
+import { Section } from '@/components/settings'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Choice } from '@/components/ui/choice'
@@ -71,14 +73,11 @@ function ProfileCard({ id, onSaved }: { id: Identity; onSaved: (i: Identity) => 
     void save.start()
   }
   return (
-    <Card
+    <Section
+      id="profile"
       title="Profile"
       description="Sealed in the enclave. Only you read it; a proof shows a claim about it, never the profile."
-      actions={
-        <Badge tone="neutral" className="font-mono">
-          declared
-        </Badge>
-      }
+      aside={<Basis tone="neutral" text="declared" hint="You say so. Nobody checks it." />}
     >
       <form onSubmit={submit} className="grid gap-5">
         <Options label="You are" value={kind} options={KINDS} onChange={setKind} disabled={preview} />
@@ -129,7 +128,7 @@ function ProfileCard({ id, onSaved }: { id: Identity; onSaved: (i: Identity) => 
           </Submit>
         </div>
       </form>
-    </Card>
+    </Section>
   )
 }
 
@@ -147,14 +146,11 @@ function WalletsCard({ id, did, onChanged }: { id: Identity; did: string; onChan
     toast.info('Wallet removed', <span className="font-mono">{short(address)}</span>)
   })
   return (
-    <Card
+    <Section
+      id="wallets"
       title="Wallets you control"
       description="Proven by signing a message with the wallet. No transaction, no gas."
-      actions={
-        <Badge tone="ok" className="font-mono">
-          checked
-        </Badge>
-      }
+      aside={<Basis tone="ok" text="checked" hint="The enclave verified the signature." />}
     >
       <div className="grid gap-4">
         {id.wallets.length ? (
@@ -195,7 +191,7 @@ function WalletsCard({ id, did, onChanged }: { id: Identity; did: string; onChan
           </Banner>
         )}
       </div>
-    </Card>
+    </Section>
   )
 }
 
@@ -236,7 +232,11 @@ function NewProof({ id, onDone }: { id: Identity; onDone: (p: Proof) => void }) 
     void make.start()
   }
   return (
-    <Card title="Share a proof" description="Pick what the other side needs to know. They see the claims and who made them, nothing else.">
+    <Section
+      id="share"
+      title="Share a proof"
+      description="Pick what the other side needs to know. They see the claims and who made them, nothing else: never the profile."
+    >
       {options.length === 0 ? (
         <Empty title="Nothing to prove yet">Save your profile or prove a wallet first.</Empty>
       ) : (
@@ -300,7 +300,61 @@ function NewProof({ id, onDone }: { id: Identity; onDone: (p: Proof) => void }) 
           </Submit>
         </form>
       )}
-    </Card>
+    </Section>
+  )
+}
+
+function Basis({ tone, text, hint }: { tone: 'ok' | 'neutral'; text: string; hint: string }) {
+  return (
+    <p className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+      <Badge tone={tone} className="font-mono">
+        {text}
+      </Badge>
+      {hint}
+    </p>
+  )
+}
+
+function Steps({ identity, proofs }: { identity: Identity; proofs: number }) {
+  const steps = [
+    {
+      href: '#profile',
+      title: 'Profile',
+      done: !!identity.profile,
+      text: identity.profile ? identity.profile.legal_name : 'Not saved yet',
+    },
+    {
+      href: '#wallets',
+      title: 'Wallets',
+      done: identity.wallets.length > 0,
+      text: identity.wallets.length ? `${identity.wallets.length} proven` : 'None proven yet',
+    },
+    { href: '#share', title: 'Proofs', done: proofs > 0, text: proofs ? `${proofs} active` : 'None shared yet' },
+  ]
+  return (
+    <ol className="grid gap-3 sm:grid-cols-3">
+      {steps.map((st, i) => (
+        <li key={st.href}>
+          <a
+            href={st.href}
+            className="group flex h-full items-center gap-3 rounded-xl border bg-card p-4 transition-[border-color,box-shadow,transform] duration-150 hover:-translate-y-px hover:border-ring hover:shadow-md"
+          >
+            <span
+              className={cn(
+                'grid size-8 shrink-0 place-items-center rounded-full text-sm font-medium transition-colors',
+                st.done ? 'bg-ok text-ok-foreground' : 'bg-muted text-muted-foreground',
+              )}
+            >
+              {st.done ? <CheckIcon className="size-4 animate-in zoom-in-50" /> : i + 1}
+            </span>
+            <span className="min-w-0">
+              <span className="block text-sm font-medium">{st.title}</span>
+              <span className="block truncate text-xs text-muted-foreground">{st.text}</span>
+            </span>
+          </a>
+        </li>
+      ))}
+    </ol>
   )
 }
 
@@ -313,7 +367,7 @@ function ProofRow({ proof, now, onChanged }: { proof: Proof; now: number; onChan
   })
   const state = proof.revoked_at ? 'revoked' : proof.expires_at <= now ? 'expired' : 'valid'
   return (
-    <li className="grid gap-2 p-4 transition-colors animate-in fade-in-0 duration-300 hover:bg-muted/30">
+    <li className="grid gap-2 px-5 py-4 sm:px-6 transition-colors animate-in fade-in-0 duration-300 hover:bg-muted/30">
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone={state === 'valid' ? 'ok' : 'neutral'}>{state}</Badge>
         <span className="text-sm">{proof.note ?? `${proof.claims.length} claim${proof.claims.length === 1 ? '' : 's'}`}</span>
@@ -375,12 +429,11 @@ export default function IdentityPage() {
       {!identity || !data ? (
         <Empty title={error ? 'Could not be loaded' : 'Loading…'} />
       ) : (
-        <div className="grid items-start gap-6 xl:grid-cols-2">
-          <div className="grid gap-6">
+        <>
+          <Steps identity={identity} proofs={(proofs.data?.proofs ?? []).filter(p => !p.revoked_at && p.expires_at > now).length} />
+          <div className="grid">
             <ProfileCard id={identity} onSaved={setIdentity} />
             <WalletsCard id={identity} did={data.did} onChanged={setIdentity} />
-          </div>
-          <div className="grid gap-6">
             <NewProof
               id={identity}
               onDone={p => {
@@ -388,38 +441,37 @@ export default function IdentityPage() {
                 void proofs.reload()
               }}
             />
-            {made && (
-              <Banner tone="ok" role="status" className="flex flex-wrap items-center gap-3">
-                <span className="min-w-0 flex-1">
-                  Proof ready: <span className="font-mono">{proofUrl(made.id)}</span>
-                </span>
-                <Copy text={proofUrl(made.id)} label="Copy proof link" />
-              </Banner>
-            )}
-            <Card title="Your proofs" flush>
+            <Section
+              id="proofs"
+              title="Your proofs"
+              description="Anyone with the link can check one until it expires. Revoke one and its page says so at once."
+              aside={
+                <p className="mt-2 flex items-start gap-2 text-xs text-muted-foreground">
+                  <ShieldCheckIcon className="mt-0.5 size-3.5 shrink-0 text-primary" />A payer whose rules ask for proven wallets pays
+                  yours; an address nobody proved is refused before money moves.
+                </p>
+              }
+            >
+              {made && (
+                <Banner tone="ok" role="status" className="mb-4 flex flex-wrap items-center gap-3">
+                  <span className="min-w-0 flex-1">
+                    Proof ready: <span className="font-mono">{proofUrl(made.id)}</span>
+                  </span>
+                  <Copy text={proofUrl(made.id)} label="Copy proof link" />
+                </Banner>
+              )}
               {proofs.data?.proofs.length ? (
-                <ul className="divide-y">
+                <ul className="-mx-5 -my-5 divide-y sm:-mx-6 sm:-my-6">
                   {proofs.data.proofs.map(p => (
                     <ProofRow key={p.id} proof={p} now={now} onChanged={() => void proofs.reload()} />
                   ))}
                 </ul>
               ) : (
-                <div className="p-4">
-                  <Empty title={proofs.data ? 'No proofs yet' : 'Loading…'} />
-                </div>
+                <p className="text-sm text-muted-foreground">{proofs.data ? 'No proofs yet. Make one above.' : 'Loading…'}</p>
               )}
-            </Card>
-            <Card>
-              <p className="flex items-start gap-3 text-sm text-muted-foreground">
-                <ShieldCheckIcon className="mt-0.5 size-4 shrink-0 text-primary" />
-                <span>
-                  A payer can set its policy to pay only proven wallets. Your proven wallets then pass; an address nobody proved is refused
-                  before any money moves.
-                </span>
-              </p>
-            </Card>
+            </Section>
           </div>
-        </div>
+        </>
       )}
     </>
   )

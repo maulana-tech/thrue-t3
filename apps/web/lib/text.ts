@@ -91,3 +91,6 @@ export const label = (code: string) => {
     .replace(/\b(api|iban|jwt|pem|aws)\b/g, w => w.toUpperCase())
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
+
+/** 49.000000 reads as 49.00, 1.234500 as 1.2345: at least two decimals, no trailing zeros past them. */
+export const tidy = (amount: string) => amount.replace(/(\.\d\d\d*?)0+$/, '$1')

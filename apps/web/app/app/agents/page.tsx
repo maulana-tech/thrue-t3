@@ -7,11 +7,13 @@ import {
   CalendarClockIcon,
   CheckIcon,
   CopyIcon,
-  GavelIcon,
   type LucideIcon,
   MessageSquareLockIcon,
   MessagesSquareIcon,
+  PencilIcon,
+  PlusIcon,
   RadarIcon,
+  SendIcon,
   ShieldOffIcon,
   Trash2Icon,
 } from 'lucide-react'
@@ -21,12 +23,13 @@ import { Banner, Card, Empty, PageHeader, Stat } from '@/components/pieces'
 import { useSession } from '@/components/session'
 import { Button } from '@/components/ui/button'
 import { Confirm } from '@/components/ui/confirm'
+import { Dialog } from '@/components/ui/dialog'
 import { toast } from '@/components/ui/toast'
 import { formatTime } from '@/lib/text'
 import { cn } from '@/lib/utils'
 
 const CAN: Record<AgentFunction, { title: string; body: string; icon: LucideIcon }> = {
-  'guard-action': { title: 'Request payments', body: 'Your policy decides. Large ones still wait for you.', icon: GavelIcon },
+  'guard-action': { title: 'Request payments', body: 'Your policy decides. Large ones still wait for you.', icon: SendIcon },
   'run-due': { title: 'Run scheduled payments', body: 'Asks for what is due. It cannot change schedules.', icon: CalendarClockIcon },
   scan: { title: 'Scan code', body: 'Secrets and risky patterns, by line.', icon: RadarIcon },
   'safe-chat': { title: 'Chat with a model', body: 'Redacted turn by turn, with your saved words hidden.', icon: MessagesSquareIcon },
@@ -106,6 +109,14 @@ export default function AgentsPage() {
   const [functions, setFunctions] = useState<AgentFunction[]>(['guard-action'])
   const [days, setDays] = useState(30)
   const [endpoint, setEndpoint] = useState('')
+  const [open, setOpen] = useState(false)
+  const edit = (target?: { did: string; functions: string[] }) => {
+    setAgent(target?.did ?? '')
+    setFunctions(
+      target ? (target.functions.filter(f => (AGENT_FUNCTIONS as readonly string[]).includes(f)) as AgentFunction[]) : ['guard-action'],
+    )
+    setOpen(true)
+  }
   const asks = functions.includes('safe-llm-call') || functions.includes('safe-chat')
   const locked = preview || sponsored
   const allow = useAction(async () => {
@@ -116,6 +127,7 @@ export default function AgentsPage() {
     await agents.allow(agent.trim(), functions, { days, hosts: own ? [own.host] : [] })
     toast.ok('Agent allowed', `${shortDid(agent.trim())} for ${days} day${days === 1 ? '' : 's'}`)
     setAgent('')
+    setOpen(false)
     await reload()
   })
   const revoke = useAction(async (target: string) => {
@@ -146,7 +158,15 @@ await call('guard-action', {
 
   return (
     <>
-      <PageHeader label="Account" title="Agents that act for you">
+      <PageHeader
+        label="Account"
+        title="Agents that act for you"
+        actions={
+          <Button onClick={() => edit()} disabled={locked}>
+            <PlusIcon /> Allow an agent
+          </Button>
+        }
+      >
         An agent does only what you allow here, until the date you choose. Everything it does is in your history, marked as the agent’s.
       </PageHeader>
       {sponsored && (
@@ -182,206 +202,237 @@ await call('guard-action', {
         />
       </div>
 
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
-        <Card title="Allowed agents">
-          {list.length ? (
-            <ul className="grid gap-3">
-              {list.map(a => {
-                const act = activity.get(a.did)
+      <Card title="Allowed agents" description="Each one works only until its date, and only for what you ticked.">
+        {list.length ? (
+          <ul className="grid gap-3 lg:grid-cols-2">
+            {list.map(a => {
+              const act = activity.get(a.did)
+              return (
+                <li
+                  key={a.did}
+                  className="grid gap-3 rounded-xl border p-4 transition-shadow animate-in fade-in-0 slide-in-from-bottom-1 duration-300 hover:shadow-sm"
+                >
+                  <div className="flex items-center gap-3">
+                    <span
+                      className="grid size-9 shrink-0 place-items-center rounded-full text-white"
+                      style={{ background: `hsl(${hue(a.did)} 65% 45%)` }}
+                      aria-hidden
+                    >
+                      <BotIcon className="size-4" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-1">
+                        <span className="truncate font-mono text-xs" title={a.did}>
+                          {shortDid(a.did)}
+                        </span>
+                        <Copy text={a.did} label="Copy the agent's DID" />
+                      </span>
+                      <span className="block text-xs text-muted-foreground">
+                        {act
+                          ? `${act.count} recent action${act.count === 1 ? '' : 's'}, last ${formatTime(act.last)} UTC`
+                          : 'No recent actions'}
+                      </span>
+                    </span>
+                    <Button size="sm" variant="ghost" disabled={locked} onClick={() => edit(a)}>
+                      <PencilIcon /> Change
+                    </Button>
+                    <Confirm
+                      title="Remove this agent's access?"
+                      body="It stops at once. Anything it already did stays in your history."
+                      action="Remove access"
+                      onConfirm={() => void revoke.start(a.did)}
+                    >
+                      <Button size="sm" variant="ghost" className="text-destructive" disabled={locked || revoke.pending}>
+                        <Trash2Icon /> Remove
+                      </Button>
+                    </Confirm>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {a.functions.map(f => {
+                      const Icon = CAN[f as AgentFunction]?.icon ?? BotIcon
+                      return (
+                        <span
+                          key={f}
+                          className="inline-flex items-center gap-1.5 rounded-md bg-info px-2 py-1 text-xs text-info-foreground"
+                        >
+                          <Icon className="size-3.5" /> {nameOf(f)}
+                        </span>
+                      )
+                    })}
+                  </div>
+                  {a.hosts.some(h => h !== LLM_HOST) && (
+                    <p className="text-xs break-all text-muted-foreground">
+                      May also reach {a.hosts.filter(h => h !== LLM_HOST).join(', ')}
+                    </p>
+                  )}
+                  <Ends at={a.expires_at} />
+                </li>
+              )
+            })}
+          </ul>
+        ) : data ? (
+          <div className="grid gap-6 py-4">
+            <ol className="grid gap-3 sm:grid-cols-3">
+              {[
+                ['Create the agent', 'In your Terminal 3 organisation. You get its DID and its own key.'],
+                ['Allow it here', 'Pick what it may do and for how long. It gets nothing until you do.'],
+                ['Connect it', 'Its code calls the guards with its key, on your behalf. The example is below.'],
+              ].map(([t, b], i) => (
+                <li key={t} className="grid gap-1 rounded-xl border bg-muted/30 p-4">
+                  <span className="grid size-6 place-items-center rounded-full bg-primary text-xs font-medium text-primary-foreground">
+                    {i + 1}
+                  </span>
+                  <span className="mt-1 text-sm font-medium">{t}</span>
+                  <span className="text-xs leading-relaxed text-muted-foreground">{b}</span>
+                </li>
+              ))}
+            </ol>
+            <Button className="justify-self-center" onClick={() => edit()} disabled={locked}>
+              <PlusIcon /> Allow an agent
+            </Button>
+          </div>
+        ) : (
+          <Empty title={error ? 'Could not be loaded' : 'Loading…'} />
+        )}
+      </Card>
+
+      <Dialog
+        open={open}
+        onOpenChange={setOpen}
+        title={list.some(a => a.did === agent.trim()) ? 'Change what this agent may do' : 'Allow an agent'}
+        description="For an agent that already has access, this replaces what it may do."
+        className="max-w-2xl"
+      >
+        <form onSubmit={submit} className="grid gap-5">
+          <Field label="Agent DID" htmlFor="agent" hint="You get it when you create the agent in your Terminal 3 organisation.">
+            <TextInput
+              id="agent"
+              required
+              pattern="\s*did:t3n:[0-9a-f]{40}\s*"
+              title="did:t3n: followed by 40 characters (0-9, a-f)"
+              placeholder="did:t3n:…"
+              className="font-mono text-xs"
+              readOnly={locked}
+              value={agent}
+              onChange={e => setAgent(e.target.value)}
+            />
+          </Field>
+          <fieldset disabled={locked} className="grid gap-2">
+            <legend className="mb-2 text-sm font-medium">Start from</legend>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {PRESETS.map(p => {
+                const on = p.functions.length === functions.length && p.functions.every(f => functions.includes(f))
                 return (
-                  <li
-                    key={a.did}
-                    className="grid gap-3 rounded-xl border p-4 transition-shadow animate-in fade-in-0 slide-in-from-bottom-1 duration-300 hover:shadow-sm"
-                  >
-                    <div className="flex items-center gap-3">
-                      <span
-                        className="grid size-9 shrink-0 place-items-center rounded-full text-white"
-                        style={{ background: `hsl(${hue(a.did)} 65% 45%)` }}
-                        aria-hidden
-                      >
-                        <BotIcon className="size-4" />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-1">
-                          <span className="truncate font-mono text-xs" title={a.did}>
-                            {shortDid(a.did)}
-                          </span>
-                          <Copy text={a.did} label="Copy the agent's DID" />
-                        </span>
-                        <span className="block text-xs text-muted-foreground">
-                          {act
-                            ? `${act.count} recent action${act.count === 1 ? '' : 's'}, last ${formatTime(act.last)} UTC`
-                            : 'No recent actions'}
-                        </span>
-                      </span>
-                      <Confirm
-                        title="Remove this agent's access?"
-                        body="It stops at once. Anything it already did stays in your history."
-                        action="Remove access"
-                        onConfirm={() => void revoke.start(a.did)}
-                      >
-                        <Button size="sm" variant="ghost" className="text-destructive" disabled={locked || revoke.pending}>
-                          <Trash2Icon /> Remove
-                        </Button>
-                      </Confirm>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {a.functions.map(f => {
-                        const Icon = CAN[f as AgentFunction]?.icon ?? BotIcon
-                        return (
-                          <span
-                            key={f}
-                            className="inline-flex items-center gap-1.5 rounded-md bg-info px-2 py-1 text-xs text-info-foreground"
-                          >
-                            <Icon className="size-3.5" /> {nameOf(f)}
-                          </span>
-                        )
-                      })}
-                    </div>
-                    {a.hosts.some(h => h !== LLM_HOST) && (
-                      <p className="text-xs break-all text-muted-foreground">
-                        May also reach {a.hosts.filter(h => h !== LLM_HOST).join(', ')}
-                      </p>
+                  <button
+                    key={p.title}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setFunctions(p.functions)}
+                    className={cn(
+                      'rounded-lg border p-2.5 text-left transition-colors disabled:opacity-60',
+                      on ? 'border-primary ring-2 ring-ring' : 'hover:border-ring',
                     )}
-                    <Ends at={a.expires_at} />
-                  </li>
+                  >
+                    <span className="block text-sm font-medium">{p.title}</span>
+                    <span className="block text-xs text-muted-foreground">{p.body}</span>
+                  </button>
                 )
               })}
+            </div>
+          </fieldset>
+          <fieldset disabled={locked} className="grid gap-2 sm:grid-cols-2">
+            <legend className="mb-2 text-sm font-medium">It may</legend>
+            {ORDER.filter(fn => AGENT_FUNCTIONS.includes(fn)).map(fn => {
+              const { title, body, icon: Icon } = CAN[fn]
+              const on = functions.includes(fn)
+              return (
+                <label
+                  key={fn}
+                  className={cn(
+                    'flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors has-focus-visible:ring-2 has-focus-visible:ring-ring',
+                    on ? 'border-primary bg-info/40' : 'hover:border-ring',
+                  )}
+                >
+                  <input type="checkbox" className="sr-only" checked={on} onChange={() => toggle(fn)} />
+                  <Icon className={cn('mt-0.5 size-4 shrink-0', on ? 'text-primary' : 'text-muted-foreground')} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm">{title}</span>
+                    <span className="text-xs text-muted-foreground">{body}</span>
+                  </span>
+                  <span
+                    className={cn(
+                      'grid size-4 shrink-0 place-items-center rounded border',
+                      on && 'border-primary bg-primary text-primary-foreground',
+                    )}
+                  >
+                    {on && <CheckIcon className="size-3" />}
+                  </span>
+                </label>
+              )
+            })}
+          </fieldset>
+          <div className="grid gap-1.5 rounded-lg bg-muted/60 p-3">
+            <p className="flex items-center gap-1.5 text-xs font-medium">
+              <ShieldOffIcon className="size-3.5" /> It can never
+            </p>
+            <ul className="grid gap-0.5 text-xs text-muted-foreground">
+              {NEVER.map(n => (
+                <li key={n}>{n}</li>
+              ))}
             </ul>
-          ) : (
-            <Empty title={data ? 'No agent has access' : error ? 'Could not be loaded' : 'Loading…'}>
-              {data && 'Allow one here. It gets nothing until you do.'}
-            </Empty>
-          )}
-        </Card>
-
-        <Card title="Allow an agent" description="For an agent that already has access, this replaces what it may do.">
-          <form onSubmit={submit} className="grid gap-5">
-            <Field label="Agent DID" htmlFor="agent" hint="You get it when you create the agent in your Terminal 3 organisation.">
+          </div>
+          {asks && (
+            <Field
+              label="Own model endpoint (optional)"
+              htmlFor="agent-endpoint"
+              hint="Only if the agent brings its own provider and key. The built-in model is always allowed."
+            >
               <TextInput
-                id="agent"
-                required
-                pattern="\s*did:t3n:[0-9a-f]{40}\s*"
-                title="did:t3n: followed by 40 characters (0-9, a-f)"
-                placeholder="did:t3n:…"
+                id="agent-endpoint"
+                inputMode="url"
+                placeholder="https://api.example.com/v1"
                 className="font-mono text-xs"
                 readOnly={locked}
-                value={agent}
-                onChange={e => setAgent(e.target.value)}
+                value={endpoint}
+                onChange={e => setEndpoint(e.target.value)}
               />
             </Field>
-            <fieldset disabled={locked} className="grid gap-2">
-              <legend className="mb-2 text-sm font-medium">Start from</legend>
-              <div className="grid gap-2 sm:grid-cols-3">
-                {PRESETS.map(p => {
-                  const on = p.functions.length === functions.length && p.functions.every(f => functions.includes(f))
-                  return (
-                    <button
-                      key={p.title}
-                      type="button"
-                      aria-pressed={on}
-                      onClick={() => setFunctions(p.functions)}
-                      className={cn(
-                        'rounded-lg border p-2.5 text-left transition-colors disabled:opacity-60',
-                        on ? 'border-primary ring-2 ring-ring' : 'hover:border-ring',
-                      )}
-                    >
-                      <span className="block text-sm font-medium">{p.title}</span>
-                      <span className="block text-xs text-muted-foreground">{p.body}</span>
-                    </button>
-                  )
-                })}
-              </div>
-            </fieldset>
-            <fieldset disabled={locked} className="grid gap-2">
-              <legend className="mb-2 text-sm font-medium">It may</legend>
-              {ORDER.filter(fn => AGENT_FUNCTIONS.includes(fn)).map(fn => {
-                const { title, body, icon: Icon } = CAN[fn]
-                const on = functions.includes(fn)
-                return (
-                  <label
-                    key={fn}
-                    className={cn(
-                      'flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors has-focus-visible:ring-2 has-focus-visible:ring-ring',
-                      on ? 'border-primary bg-info/40' : 'hover:border-ring',
-                    )}
-                  >
-                    <input type="checkbox" className="sr-only" checked={on} onChange={() => toggle(fn)} />
-                    <Icon className={cn('mt-0.5 size-4 shrink-0', on ? 'text-primary' : 'text-muted-foreground')} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm">{title}</span>
-                      <span className="text-xs text-muted-foreground">{body}</span>
-                    </span>
-                    <span
-                      className={cn(
-                        'grid size-4 shrink-0 place-items-center rounded border',
-                        on && 'border-primary bg-primary text-primary-foreground',
-                      )}
-                    >
-                      {on && <CheckIcon className="size-3" />}
-                    </span>
-                  </label>
-                )
-              })}
-            </fieldset>
-            <div className="grid gap-1.5 rounded-lg bg-muted/60 p-3">
-              <p className="flex items-center gap-1.5 text-xs font-medium">
-                <ShieldOffIcon className="size-3.5" /> It can never
-              </p>
-              <ul className="grid gap-0.5 text-xs text-muted-foreground">
-                {NEVER.map(n => (
-                  <li key={n}>{n}</li>
-                ))}
-              </ul>
+          )}
+          <fieldset disabled={locked} className="grid gap-1.5">
+            <legend className="mb-1.5 text-sm font-medium">For</legend>
+            <div className="inline-flex w-fit rounded-lg border p-0.5">
+              {DAYS.map(d => (
+                <button
+                  key={d}
+                  type="button"
+                  aria-pressed={days === d}
+                  onClick={() => setDays(d)}
+                  className={cn(
+                    'rounded-md px-3 py-1 text-sm transition-colors',
+                    days === d ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  {d === 1 ? '1 day' : `${d} days`}
+                </button>
+              ))}
             </div>
-            {asks && (
-              <Field
-                label="Own model endpoint (optional)"
-                htmlFor="agent-endpoint"
-                hint="Only if the agent brings its own provider and key. The built-in model is always allowed."
-              >
-                <TextInput
-                  id="agent-endpoint"
-                  inputMode="url"
-                  placeholder="https://api.example.com/v1"
-                  className="font-mono text-xs"
-                  readOnly={locked}
-                  value={endpoint}
-                  onChange={e => setEndpoint(e.target.value)}
-                />
-              </Field>
-            )}
-            <fieldset disabled={locked} className="grid gap-1.5">
-              <legend className="mb-1.5 text-sm font-medium">For</legend>
-              <div className="inline-flex w-fit rounded-lg border p-0.5">
-                {DAYS.map(d => (
-                  <button
-                    key={d}
-                    type="button"
-                    aria-pressed={days === d}
-                    onClick={() => setDays(d)}
-                    className={cn(
-                      'rounded-md px-3 py-1 text-sm transition-colors',
-                      days === d ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
-                    )}
-                  >
-                    {d === 1 ? '1 day' : `${d} days`}
-                  </button>
-                ))}
-              </div>
-              <span className="text-xs text-muted-foreground">T3N allows at most 89 days. Allow it again before it ends.</span>
-            </fieldset>
-            <Submit pending={allow.pending} done={allow.done} disabled={locked} icon={<BotIcon />} className="justify-self-start">
-              Allow
+            <span className="text-xs text-muted-foreground">T3N allows at most 89 days. Allow it again before it ends.</span>
+          </fieldset>
+          {allow.error && (
+            <Banner tone="bad" role="alert">
+              {allow.error}
+            </Banner>
+          )}
+          <div className="flex justify-end gap-2 border-t pt-4">
+            <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Submit pending={allow.pending} done={allow.done} disabled={locked} icon={<BotIcon />}>
+              Allow for {days === 1 ? '1 day' : `${days} days`}
             </Submit>
-            {allow.error && (
-              <Banner tone="bad" role="alert">
-                {allow.error}
-              </Banner>
-            )}
-          </form>
-        </Card>
-      </div>
+          </div>
+        </form>
+      </Dialog>
 
       <Card
         title="Connect your agent"
