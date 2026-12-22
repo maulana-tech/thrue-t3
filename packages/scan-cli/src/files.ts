@@ -1,7 +1,7 @@
 // Which files a scan reads: the ones named, git's tracked files, or the files changed since a ref.
 import { execFile } from 'node:child_process'
 import { readdir, readFile, stat } from 'node:fs/promises'
-import { join, matchesGlob, relative, sep } from 'node:path'
+import { join, matchesGlob, relative, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
 
 const run = promisify(execFile)
@@ -44,7 +44,9 @@ export async function listFiles(cwd: string, { paths = [], changedSince }: { pat
     found = changed
   } else if (paths.length) {
     found = []
-    for (const p of paths) {
+    for (const given of paths) {
+      // an absolute path, or one with ../, is kept relative to cwd like every other path
+      const p = relative(cwd, resolve(cwd, given)) || '.'
       const info = await stat(join(cwd, p))
       if (info.isDirectory()) {
         const tracked = await git(cwd, ['ls-files', '--', p])
