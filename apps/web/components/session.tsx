@@ -2,9 +2,9 @@
 import type { AgentAccess } from '@thrue/t3n'
 import { type Call, GatewayError } from '@thrue/t3n/call'
 import type { AgentFunction } from '@thrue/t3n/names'
-import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from 'react'
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { SignIn } from '@/components/sign-in'
-import { useWalletLogin } from '@/components/wallet-login'
+import { type SignInProof, useWalletLogin } from '@/components/wallet-login'
 import { loadModel, type ModelChoice, saveModel } from '@/lib/model'
 import { previewAgents, previewCall } from '@/lib/preview'
 import { errorText } from '@/lib/text'
@@ -58,15 +58,66 @@ async function post<T>(path: string, body: unknown, token?: string): Promise<T> 
   return json as T
 }
 
-/** The gateway through this app's server: it checks the session, and calls T3N for the person with the sponsor's key. */
-const serverCall =
-  (token: string): Call =>
-  async <T,>(fn: string, input: Record<string, unknown>) =>
-    (await post<{ result: T }>('/api/gateway', { fn, input }, token)).result
+/** A sponsored session: this server's token for one person. Kept in sessionStorage, so a reload keeps it. */
+type Stored = { token: string; user: string; tenant: string; expires_at: number }
+
+const STORE = 'tt-sponsored-session'
+// renew a little early, so a call does not start with a token that ends on the way
+const MARGIN_MS = 60_000
+
+function loadStored(tenant: string): Stored | null {
+  try {
+    const s = JSON.parse(sessionStorage.getItem(STORE) ?? 'null') as Stored | null
+    return s && s.tenant === tenant && typeof s.token === 'string' ? s : null
+  } catch {
+    return null
+  }
+}
+
+async function startSession(proof: SignInProof, tenant: string): Promise<Stored> {
+  const r = await post<{ token: string; user: string; expires_in: number }>('/api/session', proof)
+  const stored = { token: r.token, user: r.user, tenant, expires_at: Date.now() + r.expires_in * 1000 }
+  sessionStorage.setItem(STORE, JSON.stringify(stored))
+  return stored
+}
 
 /**
- * Shows the sign-in page until there is a session. The session keys live in this tab's memory only, so a reload asks the
- * wallet again.
+ * The gateway through this app's server: it checks the session, and calls T3N for the person with the sponsor's key.
+ * When the session has ended, it signs in again once and resends the call: with Privy nobody notices, and a wallet asks
+ * for one signature. Calls that run at the same time share one renewal.
+ */
+function serverCall(first: Stored, renew: () => Promise<Stored>): Call {
+  let current = first
+  let renewing: Promise<Stored> | null = null
+  const fresh = () => {
+    renewing ??= renew().then(
+      s => {
+        current = s
+        renewing = null
+        return s
+      },
+      e => {
+        renewing = null
+        throw e
+      },
+    )
+    return renewing
+  }
+  return async <T,>(fn: string, input: Record<string, unknown>) => {
+    if (current.expires_at - MARGIN_MS < Date.now()) await fresh()
+    try {
+      return (await post<{ result: T }>('/api/gateway', { fn, input }, current.token)).result
+    } catch (e) {
+      if (!(e instanceof GatewayError) || e.code !== 'session_expired') throw e
+      await fresh()
+      return (await post<{ result: T }>('/api/gateway', { fn, input }, current.token)).result
+    }
+  }
+}
+
+/**
+ * Shows the sign-in page until there is a session. A sponsored session lasts through a reload of this tab; a T3N wallet
+ * session lives in the tab's memory only, so a reload asks the wallet again.
  */
 export function SessionGate({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Connection | null>(null)
@@ -74,11 +125,63 @@ export function SessionGate({ children }: { children: ReactNode }) {
   const [step, setStep] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const login = useWalletLogin()
+  // a call renews with the newest login, not the one there was when the session began
+  const loginRef = useRef(login)
+  loginRef.current = login
   const signOut = useCallback(() => {
+    sessionStorage.removeItem(STORE)
     setSession(null)
     setModelState(null)
     void login.disconnect()
   }, [login])
+
+  const sponsoredSession = useCallback(
+    (config: Config, stored: Stored): Connection => {
+      const hosts = config.sponsor_hosts ?? []
+      const renew = async () => startSession(await loginRef.current.proof(), stored.tenant)
+      return {
+        did: stored.user,
+        call: serverCall(stored, renew),
+        preview: false,
+        sponsored: true,
+        allow: async () => {},
+        allowModelHost: async host => {
+          if (!hosts.includes(host)) throw new GatewayError('host_not_offered', 'This server cannot reach that host')
+        },
+        signOut,
+        agents: {
+          list: async () => [],
+          allow: async () => {
+            throw new GatewayError('needs_wallet', 'Agents need a T3N account')
+          },
+          revoke: async () => {},
+        },
+      }
+    },
+    [signOut],
+  )
+
+  // a reload: pick up the sponsored session this tab already has, without asking again
+  const [restoring, setRestoring] = useState(true)
+  useEffect(() => {
+    if (!sessionStorage.getItem(STORE)) return setRestoring(false)
+    let live = true
+    fetch('/api/config')
+      .then(r => r.json() as Promise<Config>)
+      .then(config => {
+        const stored = config.sponsored && config.tenant_did ? loadStored(config.tenant_did) : null
+        if (!live) return
+        if (stored) {
+          setModelState(loadModel(stored.user))
+          setSession(sponsoredSession(config, stored))
+        } else sessionStorage.removeItem(STORE)
+      })
+      .catch(() => {})
+      .finally(() => live && setRestoring(false))
+    return () => {
+      live = false
+    }
+  }, [sponsoredSession])
 
   const signIn = useCallback(async () => {
     setError(null)
@@ -92,27 +195,9 @@ export function SessionGate({ children }: { children: ReactNode }) {
         setStep('Waiting for your sign-in…')
         const proof = await login.proof()
         setStep('Signing you in…')
-        const { token, user } = await post<{ token: string; user: string }>('/api/session', proof)
-        const hosts = config.sponsor_hosts ?? []
-        setModelState(loadModel(user))
-        setSession({
-          did: user,
-          call: serverCall(token),
-          preview: false,
-          sponsored: true,
-          allow: async () => {},
-          allowModelHost: async host => {
-            if (!hosts.includes(host)) throw new GatewayError('host_not_offered', 'This server cannot reach that host')
-          },
-          signOut,
-          agents: {
-            list: async () => [],
-            allow: async () => {
-              throw new GatewayError('needs_wallet', 'Agents need a T3N account')
-            },
-            revoke: async () => {},
-          },
-        })
+        const stored = await startSession(proof, tenant)
+        setModelState(loadModel(stored.user))
+        setSession(sponsoredSession(config, stored))
         return
       }
       setStep('Waiting for your sign-in…')
@@ -150,7 +235,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
     } finally {
       setStep(null)
     }
-  }, [signOut, login])
+  }, [signOut, login, sponsoredSession])
 
   const openPreview = useCallback(
     () =>
@@ -179,6 +264,15 @@ export function SessionGate({ children }: { children: ReactNode }) {
       },
     [session, model],
   )
-  if (!value) return <SignIn step={step} error={error} label={login.label} onSignIn={signIn} onPreview={openPreview} />
+  if (!value)
+    return (
+      <SignIn
+        step={restoring ? 'Restoring your session…' : step}
+        error={error}
+        label={login.label}
+        onSignIn={signIn}
+        onPreview={openPreview}
+      />
+    )
   return <Context value={value}>{children}</Context>
 }

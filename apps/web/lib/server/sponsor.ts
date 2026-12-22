@@ -41,7 +41,8 @@ async function hmac(secret: string, data: string) {
   return new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(data)))
 }
 
-const SESSION_SECONDS = 12 * 3600
+// short, because the app renews it by itself when it ends; THRUE_SESSION_SECONDS changes it, for tests
+const SESSION_SECONDS = Math.max(60, Number(process.env.THRUE_SESSION_SECONDS) || 2 * 3600)
 
 /** A session token: `<user>.<expiry>.<mac>`. It names no person, only the derived id. */
 export async function issueToken(secret: string, user: string) {

@@ -54,7 +54,8 @@ Import the repository in Vercel, then set:
 - **Environment variables:**
   - `THRUE_TENANT_DID`: the tenant that runs the gateway contract.
   - `THRUE_SPONSOR_API_KEY` (secret): the sponsor agent's API key. Set it, with the session secret, for sponsored sign-in.
-  - `THRUE_SESSION_SECRET` (secret): at least 32 random characters, for example from `openssl rand -hex 32`. Changing it signs everyone out.
+  - `THRUE_SESSION_SECRET` (secret): at least 32 random characters, for example from `openssl rand -hex 32`. Changing it ends every session; the app then signs people in again on their next action.
+  - `THRUE_SESSION_SECONDS`: optional, 7200 by default. A session lasts this long and through a reload of the tab. When it ends, the app signs in again by itself and resends the call: silent with Privy, one signature with a plain wallet. Closing the tab or signing out ends it.
   - `NEXT_PUBLIC_PRIVY_APP_ID`: optional. With it, people sign in with e-mail, Google, a passkey or a wallet through Privy. Without it, they sign with the browser's wallet. It is read when the site is built.
   - `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`: optional. They share the per-person limit (30 calls a minute) across all server instances. Without them each instance counts on its own.
   - `THRUE_SPONSOR_HOSTS`: optional, comma separated. The model providers sponsored people may bring their own key for. They must also be granted in `pnpm t3n sponsor` (section 2a).
