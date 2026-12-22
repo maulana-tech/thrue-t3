@@ -1,4 +1,5 @@
 'use client'
+import { CheckIcon } from 'lucide-react'
 import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui'
 import type { ComponentProps } from 'react'
 import { cn } from '@/lib/utils'
@@ -41,4 +42,21 @@ export const DropdownMenuLabel = ({ className, ...p }: ComponentProps<typeof Dro
 )
 export const DropdownMenuSeparator = ({ className, ...p }: ComponentProps<typeof DropdownMenuPrimitive.Separator>) => (
   <DropdownMenuPrimitive.Separator className={cn('-mx-1 my-1 h-px bg-border', className)} {...p} />
+)
+export const DropdownMenuCheckboxItem = ({ className, children, ...p }: ComponentProps<typeof DropdownMenuPrimitive.CheckboxItem>) => (
+  <DropdownMenuPrimitive.CheckboxItem
+    className={cn(
+      'relative flex cursor-default items-center gap-2 rounded-md py-1.5 pr-2 pl-8 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50',
+      className,
+    )}
+    onSelect={e => e.preventDefault()}
+    {...p}
+  >
+    <span className="absolute left-2 grid size-4 place-items-center rounded border transition-colors group-data-[state=checked]:border-primary data-[state=checked]:border-primary">
+      <DropdownMenuPrimitive.ItemIndicator className="animate-in zoom-in-50 duration-150">
+        <CheckIcon className="size-3 text-primary" />
+      </DropdownMenuPrimitive.ItemIndicator>
+    </span>
+    {children}
+  </DropdownMenuPrimitive.CheckboxItem>
 )
