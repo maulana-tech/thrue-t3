@@ -15,7 +15,18 @@ import {
   setSchedule,
 } from '@thrue/ops-guard'
 import { scan } from '@thrue/sec-guard'
-import { allowAgent, connect, contractName, gateway, newRequestId, retryRateLimited, revokeAgent } from '@thrue/t3n'
+import {
+  type AgentFunction,
+  allowAgent,
+  connect,
+  contractName,
+  gateway,
+  LLM_HOST,
+  listAgents,
+  newRequestId,
+  retryRateLimited,
+  revokeAgent,
+} from '@thrue/t3n'
 
 const need = (name: string) => {
   const v = process.env[name]?.trim()
@@ -102,6 +113,8 @@ step('scheduler: the due run was allowed once; the next run is next month')
 // an agent asks through its API key: invoke goes over TLS to the node, not sealed to the enclave
 if (agentDid) {
   const apiKey = need('AGENT_API_KEY')
+  // the agent may be the web server's sponsor, whose model grant comes from this account: put it back afterwards
+  const before = (await listAgents(session, tenantDid)).find(a => a.did === agentDid)
   await allowAgent(session, tenantDid, agentDid, ['scan', 'guard-action', 'run-due'], { days: 1, hosts: [] })
   sdk.setEnvironment('testnet')
   const baseUrl = sdk.getNodeUrl()
@@ -125,6 +138,11 @@ if (agentDid) {
     step('agent: scanned, was held to its own limits, may run due schedules but not list them')
   } finally {
     await revokeAgent(session, tenantDid, agentDid)
+    if (before) {
+      const days = before.expires_at ? Math.min(89, Math.max(1, Math.floor((before.expires_at - Date.now() / 1000) / 86_400))) : 30
+      const hosts = before.hosts.filter(h => h !== LLM_HOST)
+      await allowAgent(session, tenantDid, agentDid, before.functions as AgentFunction[], { days, hosts })
+    }
   }
 }
 

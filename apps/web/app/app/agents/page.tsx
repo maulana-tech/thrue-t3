@@ -20,7 +20,7 @@ const CAN: Record<AgentFunction, { title: string; body: string }> = {
 const nameOf = (fn: string) => (fn === '*' ? 'Everything' : (CAN[fn as AgentFunction]?.title ?? fn))
 
 export default function AgentsPage() {
-  const { agents, preview, did } = useSession()
+  const { agents, preview, did, sponsored } = useSession()
   const { data, error, reload } = useLoad(agents.list)
   const [agent, setAgent] = useState('')
   const [functions, setFunctions] = useState<AgentFunction[]>(['guard-action'])
@@ -51,6 +51,12 @@ export default function AgentsPage() {
       <PageHeader label="Account" title="Agents that act for you">
         An agent can only do what you allow here. It can never approve a payment, change your policy or read your history.
       </PageHeader>
+      {sponsored && (
+        <Banner tone="info">
+          You signed in to Thrue-Term, which acts for you without a T3N account of your own. To let another agent act for you, sign in with
+          a T3N wallet instead.
+        </Banner>
+      )}
       {problem && (
         <Banner tone="bad" role="alert">
           {problem}

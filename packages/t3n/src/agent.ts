@@ -10,12 +10,17 @@ export type AgentOptions = {
   apiKey: string
   /** The tenant that runs the gateway. */
   tenantDid: string
-  /** The user the agent acts for; the user must have allowed the agent. */
-  ownerDid: string
+  /**
+   * The T3N user the agent acts for, who must have allowed the agent. Leave it out for the agent's own calls, such as the
+   * operator's server acting for a sponsored user with `for_user`.
+   */
+  ownerDid?: string
   /** The node's base URL; testnet by default. */
   baseUrl?: string
   fetch?: typeof fetch
   retry?: RetryOptions
+  /** How long one call may take. A model call can take most of a minute; T3N's own default is 30 s. */
+  timeoutMs?: number
 }
 
 /** The version a call must name, from the node's public registry. */
@@ -28,8 +33,16 @@ export async function currentVersion(baseUrl: string, contract: string, send: ty
   return version
 }
 
-/** A `Call` for an agent acting for `ownerDid`. */
-export function agentCall({ apiKey, tenantDid, ownerDid, baseUrl = NODE_URLS.testnet, fetch: send, retry }: AgentOptions): Call {
+/** A `Call` for an agent acting for `ownerDid`, or as itself. */
+export function agentCall({
+  apiKey,
+  tenantDid,
+  ownerDid,
+  baseUrl = NODE_URLS.testnet,
+  fetch: send,
+  retry,
+  timeoutMs = 80_000,
+}: AgentOptions): Call {
   const contract_id = contractName(tenantDid)
   const extra = send ? { fetch: send } : {}
   let version: string | undefined
@@ -40,7 +53,13 @@ export function agentCall({ apiKey, tenantDid, ownerDid, baseUrl = NODE_URLS.tes
   }
   const once = async <T>(function_name: GatewayFunction, input: Record<string, unknown>, fresh: boolean): Promise<T> => {
     const contract_version = await current(fresh)
-    return invoke<T>({ baseUrl, apiKey, ...extra, request: { contract_id, contract_version, function_name, pii_did: ownerDid, input } })
+    return invoke<T>({
+      baseUrl,
+      apiKey,
+      timeoutMs,
+      ...extra,
+      request: { contract_id, contract_version, function_name, ...(ownerDid ? { pii_did: ownerDid } : {}), input },
+    })
   }
   return <T>(fn: GatewayFunction, input: Record<string, unknown>) =>
     retryRateLimited(async () => {

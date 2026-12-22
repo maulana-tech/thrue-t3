@@ -27,7 +27,7 @@ test('names match the contract', () => {
   const inRust = [...contract('src/core.rs').matchAll(/pub const \w+: &str = "(tt-[a-z-]+)"/g)].map(m => m[1])
   assert.deepEqual(inRust.sort(), Object.values(MAPS).sort())
   const exported = [...contract('wit/world.wit').matchAll(/^ {2}([a-z-]+):\s+func/gm)].map(m => m[1])
-  assert.deepEqual(exported.sort(), [...USER_FUNCTIONS, 'stats'].sort())
+  assert.deepEqual(exported.sort(), [...USER_FUNCTIONS, 'stats', 'due-users'].sort())
 })
 
 test('only the model call may reach the model host', () => {

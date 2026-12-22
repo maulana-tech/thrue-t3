@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Call } from '@thrue/t3n/call'
-import { MAX_ROUNDS, owners, runAll, summary } from '../src/run.ts'
+import { dueUsers, forUser, MAX_ROUNDS, owners, runAll, summary } from '../src/run.ts'
 
 const A = `did:t3n:${'a'.repeat(40)}`
 const B = `did:t3n:${'b'.repeat(40)}`
@@ -40,4 +40,16 @@ test('a runner that keeps finding due runs stops after a few rounds', async () =
   const [r] = await runAll(() => call, [A])
   assert.equal(calls, MAX_ROUNDS)
   assert.match(summary(r!), /5 still due/)
+})
+
+test('sponsored users are asked for by the sponsor, each with their own id', async () => {
+  const sent: [string, unknown][] = []
+  const self = (async (fn: string, input: unknown) => {
+    sent.push([fn, input])
+    return fn === 'due-users' ? { users: ['c'.repeat(40)] } : { runs: [], still_due: 0 }
+  }) as Call
+  const list = await dueUsers(self)
+  assert.deepEqual(list, [`user:${'c'.repeat(40)}`])
+  await forUser(self, 'c'.repeat(40))('run-due', {})
+  assert.deepEqual(sent[1], ['run-due', { for_user: 'c'.repeat(40) }])
 })

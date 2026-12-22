@@ -9,7 +9,7 @@ use serde_json::json;
 use super::rules::{Decision, Line, Purpose};
 use super::{check_payment, guard, GuardInput};
 use crate::audit::{entry, record};
-use crate::core::{caller, maps, owner, parse, read, refuse, reply, storage, write, Caller, Host, Reply};
+use crate::core::{caller, is_sponsor, maps, owner, parse, read, refuse, reply, storage, write, Caller, Host, Reply, SPONSORED};
 
 pub const MAX_SCHEDULES: usize = 50;
 /// Due runs handled by one `run-due` call; the rest wait for the next call.
@@ -272,6 +272,32 @@ pub fn run_due(h: &impl Host, input: Option<&[u8]>) -> Reply {
     let pending = all(h, &c.subject)?.iter().filter(|s| !s.paused && s.next_at.is_some_and(|t| t <= now)).count();
     let allowed = runs.iter().filter(|r| r["decision"] == json!(Decision::Allowed)).count();
     reply(&json!({ "runs": runs, "still_due": pending, "custom": { "tt_op": "run_due", "runs": runs.len().to_string(), "allowed": allowed.to_string() } }))
+}
+
+/// Rows read per `due-users` call. A tenant with more schedule rows than this needs paging, which is not built yet.
+const DUE_SCAN: u32 = 1000;
+
+/// The sponsored users with a schedule that is due now, for the runner to call `run-due` for. Only the sponsor may ask,
+/// and it learns ids only: no names, amounts or counterparties.
+pub fn due_users(h: &impl Host, input: Option<&[u8]>) -> Reply {
+    let _: RunInput = parse(input)?;
+    if !is_sponsor(h)? {
+        return Err(refuse("not_sponsor", "only the operator's server may ask this"));
+    }
+    let now = h.now();
+    let marker = hex::encode([SPONSORED]);
+    let rows = h.scan(maps::SCHEDULES, &marker, &format!("{marker}~"), DUE_SCAN).map_err(|_| storage(h, "scan", maps::SCHEDULES))?;
+    let mut users: Vec<String> = Vec::new();
+    for (k, v) in &rows {
+        // a T3N DID can start with ff too; a sponsored subject is the only one 42 hex long
+        let Some((subject, _)) = k.split_once(':').filter(|(s, _)| s.len() == 42) else { continue };
+        let Ok(Some(s)) = serde_json::from_slice::<Option<Schedule>>(v) else { continue };
+        let user = subject[2..].to_string();
+        if !s.paused && s.next_at.is_some_and(|t| t <= now) && !users.contains(&user) {
+            users.push(user);
+        }
+    }
+    reply(&json!({ "users": users, "complete": rows.len() < DUE_SCAN as usize }))
 }
 
 #[cfg(test)]

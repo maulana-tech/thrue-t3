@@ -11,7 +11,7 @@ pub mod sec_guard;
 #[cfg(all(target_arch = "wasm32", feature = "component"))]
 mod guest {
     use crate::core::Host;
-    use crate::{ai_guard, audit, ops_guard, sec_guard};
+    use crate::{ai_guard, audit, core, ops_guard, sec_guard};
 
     wit_bindgen::generate!({
         world: "thrue-gateway",
@@ -79,43 +79,46 @@ mod guest {
 
     impl Guest for Component {
         fn safe_llm_call(req: GenericInput) -> Result<Vec<u8>, String> {
-            ai_guard::safe_llm_call(&Node, req.input.as_deref())
+            core::with_user(&Node, req.input.as_deref(), |h, i| ai_guard::safe_llm_call(h, i))
         }
         fn scan(req: GenericInput) -> Result<Vec<u8>, String> {
-            sec_guard::scan_code(&Node, req.input.as_deref())
+            core::with_user(&Node, req.input.as_deref(), |h, i| sec_guard::scan_code(h, i))
         }
         fn policy_get(req: GenericInput) -> Result<Vec<u8>, String> {
-            ops_guard::policy_get(&Node, req.input.as_deref())
+            core::with_user(&Node, req.input.as_deref(), |h, i| ops_guard::policy_get(h, i))
         }
         fn policy_set(req: GenericInput) -> Result<Vec<u8>, String> {
-            ops_guard::policy_set(&Node, req.input.as_deref())
+            core::with_user(&Node, req.input.as_deref(), |h, i| ops_guard::policy_set(h, i))
         }
         fn guard_action(req: GenericInput) -> Result<Vec<u8>, String> {
-            ops_guard::guard_action(&Node, req.input.as_deref())
+            core::with_user(&Node, req.input.as_deref(), |h, i| ops_guard::guard_action(h, i))
         }
         fn resolve_action(req: GenericInput) -> Result<Vec<u8>, String> {
-            ops_guard::resolve_action(&Node, req.input.as_deref())
+            core::with_user(&Node, req.input.as_deref(), |h, i| ops_guard::resolve_action(h, i))
         }
         fn decisions(req: GenericInput) -> Result<Vec<u8>, String> {
-            ops_guard::decisions(&Node, req.input.as_deref())
+            core::with_user(&Node, req.input.as_deref(), |h, i| ops_guard::decisions(h, i))
         }
         fn schedule_set(req: GenericInput) -> Result<Vec<u8>, String> {
-            ops_guard::schedule::schedule_set(&Node, req.input.as_deref())
+            core::with_user(&Node, req.input.as_deref(), |h, i| ops_guard::schedule::schedule_set(h, i))
         }
         fn schedule_list(req: GenericInput) -> Result<Vec<u8>, String> {
-            ops_guard::schedule::schedule_list(&Node, req.input.as_deref())
+            core::with_user(&Node, req.input.as_deref(), |h, i| ops_guard::schedule::schedule_list(h, i))
         }
         fn schedule_delete(req: GenericInput) -> Result<Vec<u8>, String> {
-            ops_guard::schedule::schedule_delete(&Node, req.input.as_deref())
+            core::with_user(&Node, req.input.as_deref(), |h, i| ops_guard::schedule::schedule_delete(h, i))
         }
         fn run_due(req: GenericInput) -> Result<Vec<u8>, String> {
-            ops_guard::schedule::run_due(&Node, req.input.as_deref())
+            core::with_user(&Node, req.input.as_deref(), |h, i| ops_guard::schedule::run_due(h, i))
+        }
+        fn due_users(req: GenericInput) -> Result<Vec<u8>, String> {
+            ops_guard::schedule::due_users(&Node, req.input.as_deref())
         }
         fn history(req: GenericInput) -> Result<Vec<u8>, String> {
-            audit::history(&Node, req.input.as_deref())
+            core::with_user(&Node, req.input.as_deref(), |h, i| audit::history(h, i))
         }
         fn stats(req: GenericInput) -> Result<Vec<u8>, String> {
-            audit::stats(&Node, req.input.as_deref())
+            core::with_user(&Node, req.input.as_deref(), |h, i| audit::stats(h, i))
         }
     }
 

@@ -39,7 +39,10 @@ export const USER_FUNCTIONS = [
 /** What a user may hand to an agent. The contract refuses the rest on a delegated call. */
 export const AGENT_FUNCTIONS = ['safe-llm-call', 'scan', 'guard-action', 'run-due'] as const
 
-export type GatewayFunction = (typeof USER_FUNCTIONS)[number] | 'stats'
+/** What the operator's own server may call for a user who signed in to this app (sponsored). */
+export const SPONSORED_FUNCTIONS = USER_FUNCTIONS
+
+export type GatewayFunction = (typeof USER_FUNCTIONS)[number] | 'stats' | 'due-users'
 export type AgentFunction = (typeof AGENT_FUNCTIONS)[number]
 
 const DID = /^did:t3n:([0-9a-f]{40})$/

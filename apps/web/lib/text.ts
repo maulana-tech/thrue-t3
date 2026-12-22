@@ -40,6 +40,13 @@ const CODES: Record<string, string> = {
   forbidden: 'The user has not allowed this agent to do this.',
   unauthorized: 'T3N did not accept this API key.',
   rate_limited: 'T3N is busy with too many calls this minute. Try again in a minute.',
+  too_many_requests: 'You sent many requests this minute. Wait a minute and try again.',
+  sign_in_failed: 'The sign-in could not be checked. Sign in again.',
+  session_expired: 'Your session ended. Sign in again.',
+  not_sponsor: 'The gateway does not accept this server as the operator. The operator needs to run pnpm t3n sponsor.',
+  not_sponsored: 'This server cannot sign you in by itself.',
+  needs_wallet: 'Agents act through your own T3N account. Sign in with a T3N wallet to allow one.',
+  host_not_offered: 'This server cannot reach that model provider for you. Ask the operator to add it.',
 }
 
 export const explain = (code: string) => CODES[code] ?? code.replaceAll('_', ' ')

@@ -43,6 +43,21 @@ export async function runAll(callFor: (owner: string) => Call, list: readonly st
   return results
 }
 
+/** How a sponsored user (someone who signed in to the web app, without a T3N account) is named among the owners. */
+export const SPONSORED = 'user:'
+
+/** The sponsored users with something due. Only the sponsor agent may ask; the contract names ids, nothing else. */
+export async function dueUsers(call: Call): Promise<string[]> {
+  const r = await call<{ users: string[] }>('due-users', {})
+  return r.users.map(u => `${SPONSORED}${u}`)
+}
+
+/** The sponsor's own call, made for one sponsored user. */
+export const forUser =
+  (call: Call, user: string): Call =>
+  (fn, input) =>
+    call(fn, { ...input, for_user: user })
+
 /** One log line per owner, without amounts or counterparties. */
 export function summary(r: OwnerResult): string {
   const by: Record<string, number> = {}

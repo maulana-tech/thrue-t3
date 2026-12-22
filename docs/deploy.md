@@ -2,23 +2,31 @@
 
 Thrue-Term has no backend server of its own. The guards run as one contract on T3N; everything else only reaches it.
 
-| Part                                              | Where                                                 | Holds                                                       |
-| ------------------------------------------------- | ----------------------------------------------------- | ----------------------------------------------------------- |
-| Gateway contract (ai-guard, ops-guard, sec-guard) | T3N                                                   | Policies, decisions, audit, schedules, the sealed model key |
-| Web app and the `/api/t3n` relay                  | Vercel (`apps/web`)                                   | No keys and no user data                                    |
-| Scheduler runner                                  | Cloudflare Worker with a cron trigger (`apps/runner`) | One agent API key, as a Worker secret                       |
-| `thrue-scan` CLI and GitHub Action                | npm, and the user's own CI (`packages/scan-cli`)      | Nothing: local mode makes no network call                   |
-| Postgres, when a feature needs it                 | Neon, from the Vercel Marketplace                     | Non-sensitive data only                                     |
-| Document vault files, when built                  | Cloudflare R2                                         | Files encrypted in the browser                              |
+There are two ways to sign in:
+
+- **Sponsored (the default when the server is set up for it).** People sign in with Privy or with a wallet signature and need no T3N account and no credits. The web server checks the sign-in and calls the gateway for them with one agent's API key, the _sponsor_, which pays. Each person's data is kept in the enclave under an id derived from their login. The contract takes that id only from the sponsor, and the sponsor can never reach a person who signs in with a T3N account of their own.
+- **Own T3N wallet.** When the sponsor variables are not set, people sign in with their own T3N wallet and pay for their own calls. The server holds nothing.
+
+What sponsored mode trusts: whoever holds the sponsor key can act for every sponsored person, so the key is a server secret. Policies, payments, history and the model key stay in the enclave either way, and personal data is still redacted before it reaches the model.
+
+| Part                                                | Where                                                 | Holds                                                       |
+| --------------------------------------------------- | ----------------------------------------------------- | ----------------------------------------------------------- |
+| Gateway contract (ai-guard, ops-guard, sec-guard)   | T3N                                                   | Policies, decisions, audit, schedules, the sealed model key |
+| Web app, `/api/t3n` relay, sponsored `/api/gateway` | Vercel (`apps/web`)                                   | The sponsor's API key and the session secret; no user data  |
+| Scheduler runner                                    | Cloudflare Worker with a cron trigger (`apps/runner`) | One agent API key, as a Worker secret                       |
+| `thrue-scan` CLI and GitHub Action                  | npm, and the user's own CI (`packages/scan-cli`)      | Nothing: local mode makes no network call                   |
+| Postgres, when a feature needs it                   | Neon, from the Vercel Marketplace                     | Non-sensitive data only                                     |
+| Document vault files, when built                    | Cloudflare R2                                         | Files encrypted in the browser                              |
 
 ## Order of setup
 
 1. **T3N:** deploy the contract, seal the model key, publish the sanctions list, run smoke (section 1).
-2. **T3N:** create and fund the runner agent (section 3a).
-3. **Vercel:** import the repository and set `THRUE_TENANT_DID` (section 2).
-4. **Cloudflare:** API token, agent secret, deploy the runner (sections 3b and 3c).
-5. **GitHub:** add the secrets and variables, then push to main. CI, the self-scan and the runner deploy run on their own (section 4).
-6. **Check:** `pnpm e2e:live` against the deployed contract, sign in on the Vercel URL, and watch one runner tick in the Cloudflare logs.
+2. **T3N:** create and fund the agent (section 3a). One agent can be both the sponsor and the runner.
+3. **T3N:** make it the sponsor: `pnpm t3n sponsor did:t3n:<agent>` (section 2a).
+4. **Vercel:** import the repository and set the variables (section 2).
+5. **Cloudflare:** API token, agent secret, deploy the runner (sections 3b and 3c).
+6. **GitHub:** add the secrets and variables, then push to main. CI, the self-scan and the runner deploy run on their own (section 4).
+7. **Check:** `pnpm e2e:live` against the deployed contract, sign in on the Vercel URL, and watch one runner tick in the Cloudflare logs.
 
 ## 1. The contract (operator, once per version)
 
@@ -45,10 +53,25 @@ Import the repository in Vercel, then set:
 - **Node.js version:** 24.
 - **Environment variables:**
   - `THRUE_TENANT_DID`: the tenant that runs the gateway contract.
-  - `NEXT_PUBLIC_PRIVY_APP_ID`: optional. Without it, sign-in uses the browser's own wallet.
+  - `THRUE_SPONSOR_API_KEY` (secret): the sponsor agent's API key. Set it, with the session secret, for sponsored sign-in.
+  - `THRUE_SESSION_SECRET` (secret): at least 32 random characters, for example from `openssl rand -hex 32`. Changing it signs everyone out.
+  - `NEXT_PUBLIC_PRIVY_APP_ID`: optional. With it, people sign in with e-mail, Google, a passkey or a wallet through Privy. Without it, they sign with the browser's wallet. It is read when the site is built.
+  - `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`: optional. They share the per-person limit (30 calls a minute) across all server instances. Without them each instance counts on its own.
+  - `THRUE_SPONSOR_HOSTS`: optional, comma separated. The model providers sponsored people may bring their own key for. They must also be granted in `pnpm t3n sponsor` (section 2a).
   - `T3N_NODE_URL`: optional. The testnet node is the default.
 
-The relay route sets `maxDuration = 90`, because a model call can take most of a minute. Check that your Vercel plan allows 90 seconds.
+The relay and gateway routes set `maxDuration = 90`, because a model call can take most of a minute. Check that your Vercel plan allows 90 seconds.
+
+### 2a. The sponsor (operator, once, then every 89 days)
+
+```sh
+pnpm t3n sponsor did:t3n:<agent>                      # the agent may act for sponsored people, and reach Featherless for them
+pnpm t3n sponsor did:t3n:<agent> api.openai.com       # the same, and also the hosts listed (comma separated)
+```
+
+The command stores the agent's DID in the gateway's config and grants it `safe-llm-call` from the operator's own account, with the model hosts. An agent's API key cannot write a grant for itself, and a model call needs a grant to reach a host. T3N caps a grant at 90 days, so run it again before the date it prints. Without it, sponsored model calls fail with `egress_not_granted`; everything else keeps working.
+
+The sponsor pays for every sponsored call. Watch its balance and fund it from the organisation (section 3a).
 
 **Domain on Cloudflare:** point it at Vercel as **DNS only** (grey cloud). Cloudflare's proxy would cache in front of Vercel's and cuts requests at about 100 seconds.
 
@@ -56,7 +79,7 @@ The relay route sets `maxDuration = 90`, because a model call can take most of a
 
 ## 3. Scheduler runner on Cloudflare
 
-A contract cannot wake itself. Every five minutes the Worker calls `run-due` for each listed user, as an organisation agent. The contract decides every run against that user's policy at that moment. A repeated or late tick decides nothing twice.
+A contract cannot wake itself. Every five minutes the Worker calls `run-due` for each listed user, as an organisation agent. If the agent is also the sponsor, it asks the contract which sponsored people have something due (`due-users`, which returns ids only) and runs those too; no list is needed for them. The contract decides every run against that user's policy at that moment. A repeated or late tick decides nothing twice.
 
 The Worker uses `@terminal3/t3n-client` only: plain HTTPS, no WebAssembly. Workers cannot compile WebAssembly at run time, so the full SDK would not load there.
 
@@ -145,8 +168,8 @@ From a terminal: `npx thrue-scan`, once it is published. Run `npx thrue-scan --h
 
 DIDs and contract ids are public. Keys are never written here.
 
-| Tenant                                             | Contract                         | Code                                                            | Notes                                                                                                                                                       |
-| -------------------------------------------------- | -------------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `did:t3n:02153a2434e7972d33573f024aedfc530c76a3a3` | 1367, `0.2.0` (1363 was `0.1.0`) | `feat/t3n-guards`: scheduler, per-agent limits, multi-file scan | Funded operator account. Runner agent `did:t3n:b2a1a24b1116f8a38ed2c2d9d734bb269a74df69` in organisation `did:t3n:79e48b001b33ead7fdba8567f47a0675fb4a0754` |
-| `did:t3n:db79300e2399dde7fc60e2a4570896d0796646d8` | 1364, `0.1.0`                    | `main` before the scheduler                                     | About 15,800 credits, too few for regular use                                                                                                               |
-| `did:t3n:d9f03a1f9a504e0045d8545d5cacb4b6985f537c` | 1361, `0.1.0`                    | First deploy                                                    | Nearly out of credit                                                                                                                                        |
+| Tenant                                             | Contract                                       | Code                                                                               | Notes                                                                                                                                                                             |
+| -------------------------------------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `did:t3n:02153a2434e7972d33573f024aedfc530c76a3a3` | 1369, `0.3.1` (1367 was `0.2.0`, 1363 `0.1.0`) | `feat/t3n-guards`: sponsored sign-in, scheduler, per-agent limits, multi-file scan | Funded operator account. Agent `did:t3n:b2a1a24b1116f8a38ed2c2d9d734bb269a74df69`, the sponsor and the runner, in organisation `did:t3n:79e48b001b33ead7fdba8567f47a0675fb4a0754` |
+| `did:t3n:db79300e2399dde7fc60e2a4570896d0796646d8` | 1364, `0.1.0`                                  | `main` before the scheduler                                                        | About 15,800 credits, too few for regular use                                                                                                                                     |
+| `did:t3n:d9f03a1f9a504e0045d8545d5cacb4b6985f537c` | 1361, `0.1.0`                                  | First deploy                                                                       | Nearly out of credit                                                                                                                                                              |

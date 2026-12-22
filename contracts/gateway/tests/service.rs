@@ -528,3 +528,93 @@ fn scheduled_payments() {
     assert!(f.call(ops_guard::schedule::schedule_list, json!({})).unwrap()["schedules"].as_array().unwrap().iter().all(|s| s["id"] != "hosting"));
     set("hosting", "daily", one("0xA", 5)).unwrap();
 }
+
+const SPONSOR: u8 = 0x22;
+const ANA: &str = "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1";
+const BUDI: &str = "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2";
+
+type Via = fn(&core::Acting<'_, Fake>, Option<&[u8]>) -> Result<Vec<u8>, String>;
+
+impl Fake {
+    /// Sends `input` through the same wrapper every export uses.
+    fn via(&self, f: Via, input: Value) -> Result<Value, String> {
+        self.seq.set(self.seq.get() + 1);
+        core::with_user(self, Some(input.to_string().as_bytes()), f).map(|b| serde_json::from_slice(&b).unwrap())
+    }
+}
+
+fn policy_set(h: &core::Acting<'_, Fake>, i: Option<&[u8]>) -> Result<Vec<u8>, String> {
+    ops_guard::policy_set(h, i)
+}
+fn policy_get(h: &core::Acting<'_, Fake>, i: Option<&[u8]>) -> Result<Vec<u8>, String> {
+    ops_guard::policy_get(h, i)
+}
+fn schedule_set(h: &core::Acting<'_, Fake>, i: Option<&[u8]>) -> Result<Vec<u8>, String> {
+    ops_guard::schedule::schedule_set(h, i)
+}
+fn run_due(h: &core::Acting<'_, Fake>, i: Option<&[u8]>) -> Result<Vec<u8>, String> {
+    ops_guard::schedule::run_due(h, i)
+}
+fn guard_action(h: &core::Acting<'_, Fake>, i: Option<&[u8]>) -> Result<Vec<u8>, String> {
+    ops_guard::guard_action(h, i)
+}
+
+#[test]
+fn the_operators_server_acts_for_its_own_users_only() {
+    let f = fake();
+    f.user.set(SPONSOR);
+    let for_ana = |mut v: Value| {
+        v["for_user"] = json!(ANA);
+        v
+    };
+    let set_ana = || f.via(policy_set, for_ana(json!({ "base_version": 0, "rules": rules() })));
+    assert!(set_ana().unwrap_err().contains("not_sponsor"), "no sponsor is set yet");
+
+    f.put(maps::CONFIG, "sponsor", format!(r#"{{"did":"did:t3n:{}"}}"#, hex(SPONSOR)).as_bytes()).unwrap();
+    assert_eq!(set_ana().unwrap()["policy"]["version"], 1);
+    let got = |user: &str| f.via(policy_get, json!({ "for_user": user })).unwrap()["policy"].clone();
+    assert_eq!(got(ANA)["version"], 1);
+    assert_eq!(got(BUDI), Value::Null, "one user's policy is not another's");
+    assert_eq!(f.via(policy_get, json!({})).unwrap()["policy"], Value::Null, "nor the sponsor's own");
+    assert!(f.via(policy_get, json!({ "for_user": "A1" })).unwrap_err().contains("invalid_input"));
+
+    // the subject is 21 bytes, so it can never be a T3N account
+    assert!(f.stored().contains(&format!("tt-policies ff{ANA}:current")));
+    assert!(f.via(policy_get, json!({ "for_user": hex(1) })).unwrap()["policy"].is_null(), "a T3N user stays out of reach");
+
+    f.user.set(3);
+    assert!(f.via(policy_get, json!({ "for_user": ANA })).unwrap_err().contains("not_sponsor"), "another user cannot");
+    f.user.set(SPONSOR);
+    f.agent.set(true);
+    f.put(maps::CONFIG, "sponsor", format!(r#"{{"did":"did:t3n:{}"}}"#, hex(0xAA)).as_bytes()).unwrap();
+    assert!(f.via(policy_get, json!({ "for_user": ANA })).unwrap_err().contains("not_sponsor"), "nor the sponsor through a user's grant");
+    f.user.set(TENANT);
+    assert_eq!(f.via(policy_get, json!({ "for_user": ANA })).unwrap()["policy"]["version"], 1, "but through the operator's own grant");
+    f.user.set(SPONSOR);
+    f.agent.set(false);
+    f.put(maps::CONFIG, "sponsor", format!(r#"{{"did":"did:t3n:{}"}}"#, hex(SPONSOR)).as_bytes()).unwrap();
+
+    // a sponsored payment is the user's own: no agent limits apply to the server that carried it
+    let pay =
+        for_ana(json!({ "request_id": "req-sp-01", "purpose": "vendor", "currency": "USDC", "lines": [{ "counterparty": "0xVendor", "amount_minor": 50 }] }));
+    let r = f.via(guard_action, pay).unwrap()["receipt"].clone();
+    assert_eq!(verdict(&r), ("allowed", "within_policy"));
+    assert_eq!(r["requested_by"], format!("did:t3n:ff{ANA}"));
+
+    let start = f.now.get() + 60;
+    let s = json!({ "id": "rent", "name": "Rent", "purpose": "vendor", "currency": "USDC", "every": "monthly", "start_at": start,
+                    "lines": [{ "counterparty": "0xA", "amount_minor": 10 }] });
+    f.via(schedule_set, for_ana(s)).unwrap();
+    let due = || f.call(ops_guard::schedule::due_users, json!({})).unwrap();
+    assert_eq!(due()["users"], json!([]));
+    f.now.set(start + 1);
+    assert_eq!(due()["users"], json!([ANA]));
+    assert_eq!(f.via(run_due, json!({ "for_user": ANA })).unwrap()["runs"][0]["decision"], "allowed");
+    assert_eq!(due()["users"], json!([]), "nothing is due after the run");
+    f.user.set(3);
+    assert!(f.call(ops_guard::schedule::due_users, json!({})).unwrap_err().contains("not_sponsor"));
+}
+
+fn hex(b: u8) -> String {
+    format!("{b:02x}").repeat(20)
+}
