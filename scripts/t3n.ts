@@ -121,7 +121,7 @@ async function sponsor(did?: string, hosts?: string) {
     .split(',')
     .map(h => h.trim())
     .filter(Boolean)
-  await allowAgent(session, session.did, did, ['safe-llm-call'], { days: 89, hosts: extra })
+  await allowAgent(session, session.did, did, ['safe-llm-call', 'safe-chat'], { days: 89, hosts: extra })
   line(
     `${did} may now act for the app's own users and reach ${[LLM_HOST, ...extra].join(', ')} until ${new Date(Date.now() + 89 * 86_400_000).toISOString().slice(0, 10)}`,
   )

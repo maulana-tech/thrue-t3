@@ -15,6 +15,7 @@ const CAN: Record<AgentFunction, { title: string; body: string }> = {
   'guard-action': { title: 'Request payments', body: 'Your policy decides. Large ones still wait for you.' },
   scan: { title: 'Scan code', body: 'Checks code for secrets and risky patterns.' },
   'safe-llm-call': { title: 'Ask a model', body: 'Sends redacted text to the model.' },
+  'safe-chat': { title: 'Chat with a model', body: 'A conversation, redacted turn by turn.' },
   'run-due': { title: 'Run scheduled payments', body: 'Asks for what is due. Your policy decides each run; it cannot change schedules.' },
 }
 const nameOf = (fn: string) => (fn === '*' ? 'Everything' : (CAN[fn as AgentFunction]?.title ?? fn))
@@ -26,7 +27,7 @@ export default function AgentsPage() {
   const [functions, setFunctions] = useState<AgentFunction[]>(['guard-action'])
   const [days, setDays] = useState(30)
   const [endpoint, setEndpoint] = useState('')
-  const asks = functions.includes('safe-llm-call')
+  const asks = functions.includes('safe-llm-call') || functions.includes('safe-chat')
   const allow = useAction(async () => {
     if (!functions.length) throw new Error('Choose at least one thing the agent may do.')
     if (agent.trim() === did) throw new Error('This is your own DID. Enter the DID of the agent.')

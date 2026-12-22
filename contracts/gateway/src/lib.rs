@@ -81,6 +81,9 @@ mod guest {
         fn safe_llm_call(req: GenericInput) -> Result<Vec<u8>, String> {
             core::with_user(&Node, req.input.as_deref(), |h, i| ai_guard::safe_llm_call(h, i))
         }
+        fn safe_chat(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| ai_guard::safe_chat(h, i))
+        }
         fn scan(req: GenericInput) -> Result<Vec<u8>, String> {
             core::with_user(&Node, req.input.as_deref(), |h, i| sec_guard::scan_code(h, i))
         }

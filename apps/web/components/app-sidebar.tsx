@@ -1,5 +1,15 @@
 'use client'
-import { BotIcon, CalendarClockIcon, GavelIcon, HistoryIcon, HouseIcon, MessageSquareLockIcon, RadarIcon, ScaleIcon } from 'lucide-react'
+import {
+  BotIcon,
+  CalendarClockIcon,
+  GavelIcon,
+  HistoryIcon,
+  HouseIcon,
+  MessageSquareLockIcon,
+  MessagesSquareIcon,
+  RadarIcon,
+  ScaleIcon,
+} from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { NavUser } from '@/components/nav-user'
@@ -20,7 +30,13 @@ import {
 
 const GROUPS = [
   { label: 'Menu', items: [{ title: 'Overview', href: '/app', icon: HouseIcon }] },
-  { label: 'ai-guard', items: [{ title: 'Ask a model', href: '/app/ask', icon: MessageSquareLockIcon }] },
+  {
+    label: 'ai-guard',
+    items: [
+      { title: 'Chat', href: '/app/chat', icon: MessagesSquareIcon },
+      { title: 'One-off task', href: '/app/ask', icon: MessageSquareLockIcon },
+    ],
+  },
   {
     label: 'ops-guard',
     items: [

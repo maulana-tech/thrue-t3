@@ -1,6 +1,15 @@
 import { type BoundGrant, fanOutGrant, withContractVersion } from '@terminal3/t3n-sdk'
 import { type Call, GatewayError, type RetryOptions, retryRateLimited, toGatewayError } from './call.ts'
-import { AGENT_FUNCTIONS, type AgentFunction, contractName, type GatewayFunction, LLM_HOST, tenantHex, USER_FUNCTIONS } from './names.ts'
+import {
+  AGENT_FUNCTIONS,
+  type AgentFunction,
+  contractName,
+  type GatewayFunction,
+  LLM_HOST,
+  MODEL_FUNCTIONS,
+  tenantHex,
+  USER_FUNCTIONS,
+} from './names.ts'
 import type { Session } from './session.ts'
 
 export { RATE_LIMIT_WAITS_MS, type RetryOptions, retryRateLimited } from './call.ts'
@@ -28,7 +37,7 @@ const rows = (grantee: string, tenantDid: string, functions: readonly string[], 
           contract_id: contractName(tenantDid),
           scopes: [],
           // only the function that calls the model may reach the model
-          ...(fn === 'safe-llm-call' ? { allowed_hosts: [...new Set([LLM_HOST, ...hosts])] } : {}),
+          ...(MODEL_FUNCTIONS.includes(fn) ? { allowed_hosts: [...new Set([LLM_HOST, ...hosts])] } : {}),
           ...(days ? { window: validity(days) } : {}),
         },
         [fn],
@@ -72,13 +81,16 @@ export async function allowModelHost(session: Session, tenantDid: string, host: 
   try {
     const { grants } = await session.client.getMemberDelegation()
     const now = Date.now() / 1000
-    covered = grants.some(
-      g =>
-        g.grantee === session.did &&
-        g.contract_id === contract &&
-        g.function === 'safe-llm-call' &&
-        g.allowed_hosts?.includes(host) &&
-        (g.window?.valid_until_secs ?? Number.POSITIVE_INFINITY) > now,
+    // every function that calls a model must reach the host
+    covered = MODEL_FUNCTIONS.every(fn =>
+      grants.some(
+        g =>
+          g.grantee === session.did &&
+          g.contract_id === contract &&
+          g.function === fn &&
+          g.allowed_hosts?.includes(host) &&
+          (g.window?.valid_until_secs ?? Number.POSITIVE_INFINITY) > now,
+      ),
     )
   } catch (e) {
     throw toGatewayError(e)

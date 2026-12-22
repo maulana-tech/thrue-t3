@@ -33,7 +33,8 @@ test('names match the contract', () => {
 test('only the model call may reach the model host', () => {
   const grants = selfGrants(USER, TENANT)
   assert.equal(grants.length, USER_FUNCTIONS.length)
-  for (const g of grants) assert.deepEqual(g.allowed_hosts, g.function === 'safe-llm-call' ? ['api.featherless.ai'] : undefined)
+  for (const g of grants)
+    assert.deepEqual(g.allowed_hosts, ['safe-llm-call', 'safe-chat'].includes(g.function) ? ['api.featherless.ai'] : undefined)
   assert.deepEqual(
     agentGrants(USER, TENANT).map(g => g.function),
     ['guard-action'],

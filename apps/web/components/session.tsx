@@ -207,7 +207,8 @@ export function SessionGate({ children }: { children: ReactNode }) {
       setStep('Verifying the enclave…')
       const { allowAgent, allowGateway, allowModelHost, connect, gateway, listAgents, revokeAgent } = await import('@thrue/t3n')
       const s = await connect({ signer: wallet, baseUrl: `${location.origin}/api/t3n` })
-      const key = `tt-allowed:${tenant}:${s.did}`
+      // v2: the permission now also covers safe-chat, so everyone gives it once more
+      const key = `tt-allowed-v2:${tenant}:${s.did}`
       const allow = async (modelHost?: string) => {
         await allowGateway(s, tenant, modelHost ? [modelHost] : [])
         localStorage.setItem(key, String(Date.now()))

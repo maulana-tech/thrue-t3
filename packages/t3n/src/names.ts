@@ -23,6 +23,7 @@ export const OPERATOR_MAPS: readonly string[] = [MAPS.secrets, MAPS.config, MAPS
 /** What a user can call for themselves. `stats` is for the operator only. */
 export const USER_FUNCTIONS = [
   'safe-llm-call',
+  'safe-chat',
   'scan',
   'policy-get',
   'policy-set',
@@ -37,7 +38,10 @@ export const USER_FUNCTIONS = [
 ] as const
 
 /** What a user may hand to an agent. The contract refuses the rest on a delegated call. */
-export const AGENT_FUNCTIONS = ['safe-llm-call', 'scan', 'guard-action', 'run-due'] as const
+export const AGENT_FUNCTIONS = ['safe-llm-call', 'safe-chat', 'scan', 'guard-action', 'run-due'] as const
+
+/** The functions that call a model, and so need the model's host in their grant. */
+export const MODEL_FUNCTIONS: readonly string[] = ['safe-llm-call', 'safe-chat']
 
 /** What the operator's own server may call for a user who signed in to this app (sponsored). */
 export const SPONSORED_FUNCTIONS = USER_FUNCTIONS

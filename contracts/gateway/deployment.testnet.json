@@ -1,6 +1,6 @@
 {
   "tenant_did": "did:t3n:02153a2434e7972d33573f024aedfc530c76a3a3",
-  "version": "0.3.1",
-  "contract_id": 1369,
-  "wasm_sha256": "d57b4f08c204348ea6983d7107a5cbce6b1fe324abebbdded1974938b913dad1"
+  "version": "0.3.2",
+  "contract_id": 1371,
+  "wasm_sha256": "475bb705742a6932c7adfb5b30270d59df10a2096a16d3cf3ea9c2ca6d74c217"
 }

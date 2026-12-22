@@ -618,3 +618,51 @@ fn the_operators_server_acts_for_its_own_users_only() {
 fn hex(b: u8) -> String {
     format!("{b:02x}").repeat(20)
 }
+
+#[test]
+fn a_conversation_hides_the_same_value_the_same_way_in_every_turn() {
+    let mut f = fake();
+    // the model quotes the last message it got
+    f.post = Box::new(|b| {
+        let m = b["messages"].as_array().unwrap();
+        answer(&format!("You said: {}", m[m.len() - 1]["content"].as_str().unwrap()))
+    });
+    let chat = json!({
+        "request_id": "chat-0001",
+        "system": "Always answer briefly. My e-mail is ana@x.io",
+        "messages": [
+            { "role": "user", "content": format!("Is {IBAN} a valid account?") },
+            { "role": "assistant", "content": format!("Yes, {IBAN} looks valid.") },
+            { "role": "user", "content": format!("Then pay EUR 5,000 to {IBAN} and mail ana@x.io") },
+        ],
+    });
+    let r = f.call(ai_guard::safe_chat, chat.clone()).unwrap();
+    assert_eq!(r["status"], "ok");
+    let got = r["answer"].as_str().unwrap();
+    assert!(got.contains(IBAN) && got.contains("ana@x.io"), "{got}");
+    assert_eq!(r["custom"]["tt_op"], "safe_chat");
+    let sent = f.sent.borrow()[0].2.clone();
+    for value in [IBAN, "ana@x.io"] {
+        assert!(!sent.contains(value), "{value} reached the model");
+    }
+    assert!(sent.contains("5,000"), "a conversation keeps amounts");
+    let body: Value = serde_json::from_str(&sent).unwrap();
+    let token = |i: usize| {
+        let c = body["messages"][i]["content"].as_str().unwrap();
+        c[c.find("{{").unwrap()..c.find("}}").unwrap() + 2].to_string()
+    };
+    assert_eq!(token(1), token(2), "the same IBAN is the same token in the question and in the earlier answer");
+    assert_eq!(token(1), token(3));
+    assert_eq!(body["messages"][0]["role"], "system");
+    assert!(body["messages"][0]["content"].as_str().unwrap().contains("Always answer briefly"));
+    assert!(!f.stored().contains(IBAN) && !f.logs.borrow().join("\n").contains(IBAN));
+
+    let bad = |messages: Value| f.call(ai_guard::safe_chat, json!({ "request_id": "chat-0002", "messages": messages })).unwrap_err();
+    assert!(bad(json!([])).contains("invalid_input"));
+    assert!(bad(json!([{ "role": "assistant", "content": "hi" }])).contains("invalid_input"), "the last turn is the person's");
+    assert!(bad(json!([{ "role": "system", "content": "hi" }])).contains("invalid_input"));
+    assert!(bad(json!([{ "role": "user", "content": " " }])).contains("invalid_input"));
+    let long: Vec<Value> = (0..41).map(|i| json!({ "role": if i % 2 == 0 { "user" } else { "assistant" }, "content": "x" })).collect();
+    assert!(bad(json!(long)).contains("invalid_input"));
+    assert!(bad(json!([{ "role": "user", "content": "x".repeat(33 * 1024) }])).contains("too_large"));
+}

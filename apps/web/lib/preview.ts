@@ -213,6 +213,15 @@ const decided = (r: Receipt): Decided => ({ receipt: r, receipt_sha256: '5a'.rep
 
 const ANSWERS: Partial<Record<GatewayFunction, (input: Record<string, unknown>) => unknown>> = {
   'safe-llm-call': () => ANSWER,
+  'safe-chat': () => ({
+    ...ANSWER,
+    answer:
+      'Here is a draft:\n\n> Hi Rina, a friendly reminder that **invoice INV-2041** for EUR 5,000.00 is due on Friday. Payment goes to DE89 3704 0044 0532 0130 00.\n\n| Hidden from the model | Shown to it as |\n| --- | --- |\n| rina@example.com | `{{T3_REDACT_EMAIL_1}}` |\n| DE89 3704 0044 0532 0130 00 | `{{T3_REDACT_IBAN_1}}` |\n\nThis is a sample answer: in the preview nothing is sent.',
+    redactions: [
+      { type: 'IBAN', count: 1 },
+      { type: 'EMAIL', count: 1 },
+    ],
+  }),
   scan: () => SCAN,
   'policy-get': () => ({ policy: POLICY }),
   decisions: () => ({ decisions: RECEIPTS, next_cursor: null }),
