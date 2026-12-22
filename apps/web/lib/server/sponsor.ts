@@ -67,7 +67,8 @@ let jwks: ReturnType<typeof createRemoteJWKSet> | undefined
 
 /** The Privy user behind an access token, or null. */
 export async function privyUser(appId: string, token: string): Promise<string | null> {
-  jwks ??= createRemoteJWKSet(new URL(`https://auth.privy.io/api/v1/apps/${appId}/jwks.json`))
+  // where Privy's own server SDK reads the app's keys
+  jwks ??= createRemoteJWKSet(new URL(`https://api.privy.io/v1/apps/${appId}/jwks.json`), { headers: { 'privy-app-id': appId } })
   try {
     const { payload } = await jwtVerify(token, jwks, { issuer: 'privy.io', audience: appId })
     return typeof payload.sub === 'string' && payload.sub ? payload.sub : null
