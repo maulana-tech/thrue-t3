@@ -1,0 +1,41 @@
+{
+  "name": "thrue-scan",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Find leaked secrets, personal data and risky payment code. Runs the Thrue-Term sec-guard rules locally, or in the T3N enclave.",
+  "type": "module",
+  "bin": {
+    "thrue-scan": "./dist/thrue-scan.js"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "dist",
+    "engine/thrue_scan_engine.wasm",
+    "action.yml",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build:engine": "cargo build --manifest-path ../../contracts/scan-engine/Cargo.toml --release --target wasm32-unknown-unknown && cp ../../contracts/scan-engine/target/wasm32-unknown-unknown/release/thrue_scan_engine.wasm engine/",
+    "test": "node --test test/*.test.ts",
+    "build": "node build.ts",
+    "prepack": "node build.ts"
+  },
+  "dependencies": {
+    "@terminal3/t3n-client": "0.11.0",
+    "@terminal3/t3n-sdk": "5.49.0"
+  },
+  "devDependencies": {
+    "esbuild": "~0.25.12"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OWNER/thrue-t3.git",
+    "directory": "packages/scan-cli"
+  },
+  "license": "UNLICENSED"
+}
