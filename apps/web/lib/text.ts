@@ -22,6 +22,13 @@ const CODES: Record<string, string> = {
   above_limit: 'The amount is above the maximum for one payment.',
   daily_limit: 'The daily maximum would be exceeded.',
   above_approval_threshold: 'The amount needs your approval.',
+  above_counterparty_limit: 'The amount is above the limit you set for this counterparty.',
+  above_agent_limit: 'The amount is above what this agent may ask for in one payment.',
+  agent_daily_limit: 'This agent would go over its daily maximum.',
+  agent_needs_approval: 'Your policy asks you about every agent request.',
+  invalid_policy: 'The policy is not valid. Check the limits.',
+  too_many: 'You have reached the most schedules allowed (50).',
+  not_found: 'It no longer exists. Reload the page.',
   duplicate_reference: 'This invoice or payroll period was already cleared or is waiting.',
   within_policy: 'Within the policy.',
   approved_by_owner: 'Approved by you.',
@@ -29,6 +36,10 @@ const CODES: Record<string, string> = {
   approval_expired: 'Nobody approved it within 24 hours.',
   policy_changed: 'The policy was changed elsewhere. Reload it before saving.',
   contract_not_registered: 'The gateway contract is not deployed on this network.',
+  timeout: 'T3N did not answer in time. The model may be slow right now. Try again.',
+  forbidden: 'The user has not allowed this agent to do this.',
+  unauthorized: 'T3N did not accept this API key.',
+  rate_limited: 'T3N is busy with too many calls this minute. Try again in a minute.',
 }
 
 export const explain = (code: string) => CODES[code] ?? code.replaceAll('_', ' ')

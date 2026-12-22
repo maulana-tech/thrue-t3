@@ -11,6 +11,7 @@
   "dependencies": {
     "@fontsource-variable/host-grotesk": "5.3.0",
     "@fontsource/fragment-mono": "5.3.0",
+    "@privy-io/react-auth": "3.54.0",
     "@thrue/ai-guard": "workspace:*",
     "@thrue/ops-guard": "workspace:*",
     "@thrue/sec-guard": "workspace:*",

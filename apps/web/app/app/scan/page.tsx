@@ -1,11 +1,12 @@
 'use client'
 import { type Finding, type ScanMode, scan } from '@thrue/sec-guard'
-import { RadarIcon } from 'lucide-react'
-import { type FormEvent, useState } from 'react'
+import { EyeOffIcon, RadarIcon } from 'lucide-react'
+import { type FormEvent, useEffect, useState } from 'react'
 import { Field, Options, Submit, TextArea, TextInput, useAction } from '@/components/form'
 import { Banner, Card, Empty, PageHeader } from '@/components/pieces'
 import { useSession } from '@/components/session'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { SAMPLE } from '@/lib/preview'
 import { label } from '@/lib/text'
 
@@ -17,13 +18,30 @@ const MODES: { value: ScanMode; title: string; body: string }[] = [
 ]
 const TONE = { critical: 'bad', high: 'warn', medium: 'info' } as const
 
-function FindingRow({ f }: { f: Finding }) {
+/** "Not a problem" fingerprints, per account, in this browser. They hold no value. */
+const ignoreKey = (did: string) => `tt-scan-ignore:${did}`
+
+function loadIgnored(did: string): string[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(ignoreKey(did)) ?? '[]')
+    return Array.isArray(list) ? list.filter(f => typeof f === 'string' && /^[0-9a-f]{16}$/.test(f)).slice(-1000) : []
+  } catch {
+    return []
+  }
+}
+
+function FindingRow({ f, onIgnore }: { f: Finding; onIgnore?: () => void }) {
   return (
     <li className="grid gap-2 border-b py-4 first:pt-0 last:border-0 last:pb-0">
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone={TONE[f.severity]}>{label(f.severity)}</Badge>
         <span className="font-mono text-xs text-muted-foreground">Line {f.line}</span>
         <span className="text-sm font-medium">{label(f.type)}</span>
+        {onIgnore && (
+          <Button size="sm" variant="ghost" className="ml-auto h-7 text-xs" onClick={onIgnore}>
+            <EyeOffIcon /> Not a problem
+          </Button>
+        )}
       </div>
       <p className="text-sm text-muted-foreground">{f.message}</p>
       <code className="block overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono text-xs whitespace-pre">{f.redactedExcerpt}</code>
@@ -32,8 +50,19 @@ function FindingRow({ f }: { f: Finding }) {
 }
 
 export default function ScanPage() {
-  const { call, preview } = useSession()
+  const { call, preview, did } = useSession()
   const [code, setCode] = useState(preview ? SAMPLE.code : '')
+  const [ignored, setIgnored] = useState<string[]>([])
+  useEffect(() => setIgnored(preview ? [] : loadIgnored(did)), [did, preview])
+  const ignore = (fingerprint: string) => {
+    const next = [...new Set([...ignored, fingerprint])].slice(-1000)
+    setIgnored(next)
+    if (!preview) localStorage.setItem(ignoreKey(did), JSON.stringify(next))
+  }
+  const forget = () => {
+    setIgnored([])
+    localStorage.removeItem(ignoreKey(did))
+  }
   const [terms, setTerms] = useState('')
   const [mode, setMode] = useState<ScanMode>('all')
   const redactTerms = terms
@@ -41,6 +70,9 @@ export default function ScanPage() {
     .map(t => t.trim())
     .filter(Boolean)
   const { pending, data, error, start } = useAction(() => scan(call, code, { mode, redactTerms }))
+  const shown = data?.findings.filter(f => !ignored.includes(f.fingerprint)) ?? []
+  // hidden here, not by the contract, so "show them again" needs no new scan
+  const hidden = data ? data.findings.length - shown.length : 0
   const submit = (e: FormEvent) => {
     e.preventDefault()
     void start()
@@ -74,21 +106,31 @@ export default function ScanPage() {
             </Submit>
           </form>
         </Card>
-        <Card title={data ? `${data.findings.length} ${data.findings.length === 1 ? 'finding' : 'findings'}` : 'Findings'}>
+        <Card title={data ? `${shown.length} ${shown.length === 1 ? 'finding' : 'findings'}` : 'Findings'}>
+          {ignored.length > 0 && (
+            <p className="mb-4 text-xs text-muted-foreground">
+              {hidden > 0
+                ? `${hidden} ${hidden === 1 ? 'finding is' : 'findings are'} hidden because you marked ${hidden === 1 ? 'it' : 'them'} as not a problem. `
+                : `${ignored.length} marked as not a problem. `}
+              <button type="button" className="text-primary underline underline-offset-4" onClick={forget}>
+                Show them again
+              </button>
+            </p>
+          )}
           {error ? (
             <Banner tone="bad" role="alert">
               {error}
             </Banner>
-          ) : data?.findings.length ? (
+          ) : shown.length ? (
             <>
-              {data.truncated && (
+              {data?.truncated && (
                 <Banner tone="warn" className="mb-4">
-                  Only the first {data.findings.length} findings are shown.
+                  Only the first {data?.findings.length} findings were returned.
                 </Banner>
               )}
               <ol>
-                {data.findings.map(f => (
-                  <FindingRow key={`${f.line}-${f.type}`} f={f} />
+                {shown.map(f => (
+                  <FindingRow key={f.fingerprint} f={f} onIgnore={() => ignore(f.fingerprint)} />
                 ))}
               </ol>
             </>

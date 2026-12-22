@@ -8,15 +8,18 @@ import { ThemeToggle } from '@/components/theme'
 import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb'
 import { Separator } from '@/components/ui/separator'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
+import { WalletLoginProvider } from '@/components/wallet-login'
 
 export function AppShell({ children, sidebarOpen }: { children: ReactNode; sidebarOpen: boolean }) {
   return (
-    <SessionGate>
-      <SidebarProvider data-app-shell defaultOpen={sidebarOpen}>
-        <AppSidebar />
-        <Content>{children}</Content>
-      </SidebarProvider>
-    </SessionGate>
+    <WalletLoginProvider>
+      <SessionGate>
+        <SidebarProvider data-app-shell defaultOpen={sidebarOpen}>
+          <AppSidebar />
+          <Content>{children}</Content>
+        </SidebarProvider>
+      </SessionGate>
+    </WalletLoginProvider>
   )
 }
 

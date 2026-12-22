@@ -15,6 +15,7 @@ const CAN: Record<AgentFunction, { title: string; body: string }> = {
   'guard-action': { title: 'Request payments', body: 'Your policy decides. Large ones still wait for you.' },
   scan: { title: 'Scan code', body: 'Checks code for secrets and risky patterns.' },
   'safe-llm-call': { title: 'Ask a model', body: 'Sends redacted text to the model.' },
+  'run-due': { title: 'Run scheduled payments', body: 'Asks for what is due. Your policy decides each run; it cannot change schedules.' },
 }
 const nameOf = (fn: string) => (fn === '*' ? 'Everything' : (CAN[fn as AgentFunction]?.title ?? fn))
 

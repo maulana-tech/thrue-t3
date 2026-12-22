@@ -6,13 +6,14 @@ import {
   listPayments,
   type PaymentRequest,
   type Purpose,
+  parsePayroll,
   type Receipt,
   requestPayment,
   resolvePayment,
   toMinor,
 } from '@thrue/ops-guard'
 import { newRequestId } from '@thrue/t3n/call'
-import { CheckIcon, SendIcon, XIcon } from 'lucide-react'
+import { CheckIcon, FileUpIcon, SendIcon, XIcon } from 'lucide-react'
 import { type FormEvent, useCallback, useRef, useState } from 'react'
 import { Field, field, Submit, TextArea, TextInput, useAction, useLoad } from '@/components/form'
 import { Banner, Card, Empty, PageHeader } from '@/components/pieces'
@@ -68,6 +69,17 @@ function RequestForm({ onDone }: { onDone: () => void }) {
     void start()
   }
   const needsReference = purpose === 'invoice' || purpose === 'payroll'
+  const [imported, setImported] = useState<{ ok: number; total: number; errors: string[] } | null>(null)
+  const importCsv = async (file: File | undefined) => {
+    if (!file) return
+    if (file.size > 256 * 1024) return setImported({ ok: 0, total: 0, errors: ['The file is larger than 256 KB.'] })
+    const rows = parsePayroll(await file.text(), currency)
+    const errors = rows.filter(r => r.error).map(r => `Row ${r.row}: ${r.error}`)
+    if (rows.length > 100) errors.unshift(`The file has ${rows.length} rows; a payroll batch takes up to 100.`)
+    const good = rows.filter(r => r.amount_minor !== undefined)
+    if (!errors.length) setLines(good.map(r => `${r.counterparty}, ${fromMinor(r.amount_minor!, decimalsOf(currency))}`).join('\n'))
+    setImported({ ok: good.length, total: good.reduce((s, r) => s + r.amount_minor!, 0), errors })
+  }
   return (
     <Card title="New request" description="The guard decides. It does not send money.">
       <form onSubmit={submit} className="grid gap-5">
@@ -122,6 +134,35 @@ function RequestForm({ onDone }: { onDone: () => void }) {
             placeholder="cloud-hosting, 49.00"
           />
         </Field>
+        {purpose === 'payroll' && (
+          <div className="grid gap-2">
+            <label className="flex w-fit cursor-pointer items-center gap-2 text-sm text-primary">
+              <FileUpIcon className="size-4" /> Import a CSV file (name, amount)
+              <input
+                type="file"
+                accept=".csv,text/csv,text/plain"
+                className="sr-only"
+                disabled={preview}
+                onChange={e => {
+                  void importCsv(e.target.files?.[0])
+                  e.target.value = ''
+                }}
+              />
+            </label>
+            <p className="text-xs text-muted-foreground">The file is read in this browser. Check the rows above before you send them.</p>
+            {imported &&
+              (imported.errors.length ? (
+                <Banner tone="bad" role="alert">
+                  Nothing was imported. {imported.errors.slice(0, 5).join(' ')}
+                  {imported.errors.length > 5 && ` And ${imported.errors.length - 5} more.`}
+                </Banner>
+              ) : (
+                <Banner tone="ok" role="status">
+                  {imported.ok} people, {money(imported.total, currency)} in total.
+                </Banner>
+              ))}
+          </div>
+        )}
         <Submit pending={pending} disabled={preview} icon={<SendIcon />} className="justify-self-start">
           Check payment
         </Submit>

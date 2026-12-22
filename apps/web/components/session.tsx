@@ -4,11 +4,10 @@ import type { Call } from '@thrue/t3n/call'
 import type { AgentFunction } from '@thrue/t3n/names'
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from 'react'
 import { SignIn } from '@/components/sign-in'
+import { useWalletLogin } from '@/components/wallet-login'
 import { loadModel, type ModelChoice, saveModel } from '@/lib/model'
 import { previewAgents, previewCall } from '@/lib/preview'
 import { errorText } from '@/lib/text'
-
-type Eip1193 = { request: (r: { method: string; params?: unknown[] }) => Promise<unknown> }
 
 export type SessionState = {
   did: string
@@ -52,10 +51,12 @@ export function SessionGate({ children }: { children: ReactNode }) {
   const [model, setModelState] = useState<ModelChoice | null>(null)
   const [step, setStep] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const login = useWalletLogin()
   const signOut = useCallback(() => {
     setSession(null)
     setModelState(null)
-  }, [])
+    void login.disconnect()
+  }, [login])
 
   const signIn = useCallback(async () => {
     setError(null)
@@ -65,14 +66,11 @@ export function SessionGate({ children }: { children: ReactNode }) {
       if (!config.configured || !config.tenant_did)
         throw new Error('The gateway is not deployed yet. You can look around with sample data.')
       const tenant = config.tenant_did
-      const wallet = (window as { ethereum?: Eip1193 }).ethereum
-      if (!wallet) throw new Error('No browser wallet found. Install one, such as MetaMask, and reload.')
-      setStep('Waiting for your wallet…')
-      const [address] = (await wallet.request({ method: 'eth_requestAccounts' })) as string[]
-      if (!address) throw new Error('The wallet shared no account.')
+      setStep('Waiting for your sign-in…')
+      const wallet = await login.connect()
       setStep('Verifying the enclave…')
       const { allowAgent, allowGateway, allowModelHost, connect, gateway, listAgents, revokeAgent } = await import('@thrue/t3n')
-      const s = await connect({ signer: { wallet: address }, baseUrl: `${location.origin}/api/t3n` })
+      const s = await connect({ signer: wallet, baseUrl: `${location.origin}/api/t3n` })
       const key = `tt-allowed:${tenant}:${s.did}`
       const allow = async (modelHost?: string) => {
         await allowGateway(s, tenant, modelHost ? [modelHost] : [])
@@ -102,7 +100,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
     } finally {
       setStep(null)
     }
-  }, [signOut])
+  }, [signOut, login])
 
   const openPreview = useCallback(
     () =>
@@ -130,6 +128,6 @@ export function SessionGate({ children }: { children: ReactNode }) {
       },
     [session, model],
   )
-  if (!value) return <SignIn step={step} error={error} onSignIn={signIn} onPreview={openPreview} />
+  if (!value) return <SignIn step={step} error={error} label={login.label} onSignIn={signIn} onPreview={openPreview} />
   return <Context value={value}>{children}</Context>
 }
