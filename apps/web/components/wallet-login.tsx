@@ -88,6 +88,16 @@ function PrivyLogin({ children }: { children: ReactNode }) {
   const { login } = useLogin({
     onError: code => fail(code === 'exited_auth_flow' ? 'You closed the sign-in window.' : 'The sign-in did not finish. Try again.'),
   })
+  // a click can come before Privy has loaded: wait for it, and then use what it has, not what it had at the click
+  const latest = useRef({ ready, authenticated, login, getAccessToken })
+  latest.current = { ready, authenticated, login, getAccessToken }
+  const whenReady = useCallback(async () => {
+    for (let waited = 0; !latest.current.ready; waited += 200) {
+      if (waited > 20_000) throw new Error('The sign-in did not load. Check your connection and reload the page.')
+      await new Promise(r => setTimeout(r, 200))
+    }
+    return latest.current
+  }, [])
 
   // the wallet the person signed in with; a new e-mail or Google account has only the one Privy made
   const primary = user?.wallet?.address?.toLowerCase()
@@ -103,17 +113,15 @@ function PrivyLogin({ children }: { children: ReactNode }) {
     )
   }, [asked, authenticated, walletsReady, wallet])
 
-  const connect = useCallback(
-    () =>
-      new Promise<ConnectedWallet>((resolve, reject) => {
-        if (!ready) return reject(new Error('The sign-in is still loading. Try again in a moment.'))
-        waiter.current?.reject(new Error('A newer sign-in replaced this one.'))
-        waiter.current = { resolve, reject }
-        setAsked(n => n + 1)
-        if (!authenticated) login()
-      }),
-    [ready, authenticated, login],
-  )
+  const connect = useCallback(async () => {
+    const now = await whenReady()
+    return new Promise<ConnectedWallet>((resolve, reject) => {
+      waiter.current?.reject(new Error('A newer sign-in replaced this one.'))
+      waiter.current = { resolve, reject }
+      setAsked(n => n + 1)
+      if (!now.authenticated) now.login()
+    })
+  }, [whenReady])
 
   useEffect(() => {
     if (!authenticated || !signedIn.current) return
@@ -123,17 +131,17 @@ function PrivyLogin({ children }: { children: ReactNode }) {
 
   // for this app's server: Privy's own access token, so no wallet signature is needed
   const proof = useCallback(async (): Promise<SignInProof> => {
-    if (!ready) throw new Error('The sign-in is still loading. Try again in a moment.')
-    if (!authenticated)
+    const now = await whenReady()
+    if (!now.authenticated)
       await new Promise<void>((resolve, reject) => {
         signedIn.current?.reject(new Error('A newer sign-in replaced this one.'))
         signedIn.current = { resolve, reject }
-        login()
+        now.login()
       })
-    const token = await getAccessToken()
+    const token = await latest.current.getAccessToken()
     if (!token) throw new Error('The sign-in did not finish. Try again.')
     return { privy_token: token }
-  }, [ready, authenticated, login, getAccessToken])
+  }, [whenReady])
 
   const value = useMemo<WalletLogin>(() => ({ label: 'Sign in', connect, proof, disconnect: logout }), [connect, proof, logout])
   return <Context value={value}>{children}</Context>
