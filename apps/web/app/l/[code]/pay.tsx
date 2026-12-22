@@ -5,22 +5,8 @@ import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { TextInput } from '@/components/form'
 import { Banner, Wordmark } from '@/components/pieces'
 import { Button } from '@/components/ui/button'
-import {
-  amountText,
-  BASE_SEPOLIA,
-  type LinkPayment,
-  money,
-  type PayResult,
-  type PublicLink,
-  parseAmount,
-  REASONS,
-  short,
-  toUnits,
-  transferData,
-} from '@/lib/links'
-
-type Ethereum = { request: (a: { method: string; params?: unknown[] }) => Promise<unknown> }
-const wallet = () => (typeof window === 'undefined' ? undefined : (window as unknown as { ethereum?: Ethereum }).ethereum)
+import { amountText, type LinkPayment, money, type PayResult, type PublicLink, parseAmount, REASONS, short } from '@/lib/links'
+import { browserWallet, isTx, sendUsdc, untilOnChain } from '@/lib/wallet'
 
 const CODES: Record<string, string> = {
   tx_not_found: 'The chain does not show this transaction yet.',
@@ -59,7 +45,7 @@ export function Pay({ code }: { code: string }) {
   const [hasWallet, setHasWallet] = useState(false)
 
   useEffect(() => {
-    setHasWallet(!!wallet())
+    setHasWallet(!!browserWallet())
     api<{ link: PublicLink }>(code)
       .then(r => {
         setLink(r.link)
@@ -68,22 +54,17 @@ export function Pay({ code }: { code: string }) {
       .catch(e => setMissing(e.message))
   }, [code])
 
-  /** The chain may need a few seconds to show a new transaction, so not-found is asked again for a while. */
   const confirm = useCallback(
     async (tx: string) => {
       setStep({ at: 'chain', tx })
       setError(null)
-      const until = Date.now() + 120_000
-      for (;;) {
-        try {
-          const r = await report(code, tx)
-          if (r.status === 'ok') return setStep({ at: 'done', payment: r.payment, explorer: r.explorer })
-          if (r.code !== 'tx_not_found' || Date.now() > until) throw new Error(say(r.code))
-        } catch (e) {
-          setStep({ at: 'idle' })
-          return setError(e instanceof Error ? e.message : String(e))
-        }
-        await new Promise(r => setTimeout(r, 4000))
+      try {
+        const r = await untilOnChain(() => report(code, tx))
+        if (r.status === 'ok') return setStep({ at: 'done', payment: r.payment, explorer: r.explorer })
+        throw new Error(say(r.code))
+      } catch (e) {
+        setStep({ at: 'idle' })
+        setError(e instanceof Error ? e.message : String(e))
       }
     },
     [code],
@@ -93,36 +74,21 @@ export function Pay({ code }: { code: string }) {
   const inRange = !!link && !!minor && (!link.min_minor || minor >= link.min_minor) && (!link.max_minor || minor <= link.max_minor)
 
   const payWithWallet = async () => {
-    const eth = wallet()
-    if (!eth || !link || !minor) return
+    if (!link || !minor) return
     setError(null)
     try {
-      setStep({ at: 'wallet', text: 'Connect your wallet…' })
-      const [from] = (await eth.request({ method: 'eth_requestAccounts' })) as string[]
-      setStep({ at: 'wallet', text: 'Switch to Base Sepolia…' })
-      try {
-        await eth.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: BASE_SEPOLIA.chainId }] })
-      } catch (e) {
-        if ((e as { code?: number }).code !== 4902) throw e
-        await eth.request({ method: 'wallet_addEthereumChain', params: [BASE_SEPOLIA] })
-      }
-      setStep({ at: 'wallet', text: 'Confirm the payment in your wallet…' })
-      const tx = (await eth.request({
-        method: 'eth_sendTransaction',
-        params: [{ from, to: link.token, data: transferData(link.recipient, toUnits(minor, link.decimals)) }],
-      })) as string
+      const tx = await sendUsdc(link.recipient, minor, text => setStep({ at: 'wallet', text }), link.token)
       await confirm(tx)
     } catch (e) {
       setStep({ at: 'idle' })
-      const m = (e as { message?: string; code?: number }).code === 4001 ? 'You cancelled in your wallet.' : (e as Error).message
-      setError(m || 'The wallet did not send the payment.')
+      setError((e as Error).message || 'The wallet did not send the payment.')
     }
   }
 
   const submitPasted = (e: FormEvent) => {
     e.preventDefault()
     const tx = pasted.trim()
-    if (!/^0x[0-9a-fA-F]{64}$/.test(tx)) return setError('A transaction hash is 0x followed by 64 characters.')
+    if (!isTx(tx)) return setError('A transaction hash is 0x followed by 64 characters.')
     void confirm(tx)
   }
 

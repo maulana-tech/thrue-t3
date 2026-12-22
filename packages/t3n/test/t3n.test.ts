@@ -32,11 +32,18 @@ test('names match the contract', () => {
   assert.deepEqual(exported.sort(), [...USER_FUNCTIONS, ...PUBLIC_FUNCTIONS, 'stats', 'due-users'].sort())
 })
 
-test('only the model call may reach the model host', () => {
+test('only model calls reach the model host, and only payouts the chain', () => {
   const grants = selfGrants(USER, TENANT)
   assert.equal(grants.length, USER_FUNCTIONS.length)
   for (const g of grants)
-    assert.deepEqual(g.allowed_hosts, ['safe-llm-call', 'safe-chat'].includes(g.function) ? ['api.featherless.ai'] : undefined)
+    assert.deepEqual(
+      g.allowed_hosts,
+      ['safe-llm-call', 'safe-chat'].includes(g.function)
+        ? ['api.featherless.ai']
+        : g.function === 'payout-confirm'
+          ? ['sepolia.base.org']
+          : undefined,
+    )
   assert.deepEqual(
     agentGrants(USER, TENANT).map(g => g.function),
     ['guard-action'],
@@ -198,7 +205,7 @@ test('a refused agent key gets a code of its own', () => {
   assert.equal(toGatewayError(Object.assign(err(403), { reason: 'rate_limited' })).code, 'rate_limited')
 })
 
-test('the sponsor reads the chain only for link payments', () => {
+test('the sponsor reads the chain only for link payments and payouts', () => {
   const grants = sponsorGrants(USER, TENANT)
   assert.deepEqual(
     grants.map(g => [g.function, g.allowed_hosts]),
@@ -207,6 +214,7 @@ test('the sponsor reads the chain only for link payments', () => {
       ['safe-chat', ['api.featherless.ai']],
       ['link-get', undefined],
       ['link-pay', ['sepolia.base.org']],
+      ['payout-confirm', ['sepolia.base.org']],
     ],
   )
 })

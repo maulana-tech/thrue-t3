@@ -240,6 +240,7 @@ const ANSWERS: Partial<Record<GatewayFunction, (input: Record<string, unknown>) 
       },
     ],
   }),
+  payouts: () => ({ payouts: [], lines: 3, paid_minor: 0, total_minor: 640050 }),
   'link-payments': () => ({
     next_cursor: null,
     payments: [

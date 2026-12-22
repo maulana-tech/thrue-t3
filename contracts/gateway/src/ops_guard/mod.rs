@@ -63,29 +63,29 @@ pub(crate) struct GuardInput {
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct Receipt {
-    request_id: String,
-    decision: Decision,
-    reason: String,
+    pub(crate) request_id: String,
+    pub(crate) decision: Decision,
+    pub(crate) reason: String,
     /// The lines that caused a denial.
-    issues: Vec<Issue>,
-    purpose: Purpose,
-    reference: Option<String>,
-    currency: String,
-    lines: Vec<Line>,
-    total_minor: u64,
+    pub(crate) issues: Vec<Issue>,
+    pub(crate) purpose: Purpose,
+    pub(crate) reference: Option<String>,
+    pub(crate) currency: String,
+    pub(crate) lines: Vec<Line>,
+    pub(crate) total_minor: u64,
     /// 0 when there was no policy.
-    policy_version: u32,
+    pub(crate) policy_version: u32,
     /// The sanctions list used, if one was loaded.
-    screening_version: Option<String>,
-    requested_by: String,
-    requested_at: u64,
-    expires_at: Option<u64>,
-    resolved_at: Option<u64>,
+    pub(crate) screening_version: Option<String>,
+    pub(crate) requested_by: String,
+    pub(crate) requested_at: u64,
+    pub(crate) expires_at: Option<u64>,
+    pub(crate) resolved_at: Option<u64>,
 }
 
 impl Receipt {
     /// Still allowed to lead to a payment.
-    fn live(&self, now: u64) -> bool {
+    pub(crate) fn live(&self, now: u64) -> bool {
         match self.decision {
             Decision::Allowed | Decision::Approved => true,
             Decision::ApprovalRequired => self.expires_at.is_some_and(|t| now <= t),

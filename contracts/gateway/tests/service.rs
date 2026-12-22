@@ -797,3 +797,58 @@ fn a_transfer_the_chain_does_not_show_is_not_recorded() {
     assert_eq!(f.call(pay::link_pay, json!({ "code": code, "tx": TX })).unwrap()["payment"]["status"], "paid");
     assert!(f.call(pay::link_pay, json!({ "code": code, "tx": "0x12" })).unwrap_err().contains("invalid_input"));
 }
+
+#[test]
+fn a_cleared_payroll_line_is_paid_only_when_the_chain_shows_it() {
+    let mut f = fake();
+    f.post = chain_with(Some(25_000_000));
+    f.now.set(BLOCK_TIME - 60);
+    f.policy(0, json!({ "allowlist": [SHOP, PAYER], "limits": { "USDC": { "approve_above": 1_000_000, "deny_above": 2_000_000, "daily_max": 5_000_000 } } }))
+        .unwrap();
+    let batch = |id: &str, lines: Value| {
+        f.call(ops_guard::guard_action, json!({ "request_id": id, "purpose": "payroll", "reference": id, "currency": "USDC", "lines": lines })).unwrap()
+            ["receipt"]
+            .clone()
+    };
+    let r = batch("payroll-2026-12", json!([{ "counterparty": SHOP, "amount_minor": 2500 }, { "counterparty": PAYER, "amount_minor": 100 }]));
+    assert_eq!(r["decision"], "allowed", "{r}");
+    f.now.set(BLOCK_TIME + 60);
+    let confirm = |line: usize| f.call(pay::payout_confirm, json!({ "request_id": "payroll-2026-12", "line": line, "tx": TX }));
+    let paid = confirm(0).unwrap();
+    assert_eq!(paid["payout"]["from"], PAYER, "{paid}");
+    assert_eq!(paid["payout"]["amount_minor"], 2500);
+    assert!(confirm(0).unwrap_err().contains("already_paid"));
+    assert!(confirm(1).unwrap_err().contains("tx_already_used"), "one transaction pays one line");
+    assert!(confirm(2).unwrap_err().contains("invalid_input"));
+    let list = f.call(pay::payouts, json!({ "request_id": "payroll-2026-12" })).unwrap();
+    assert_eq!((list["payouts"].as_array().unwrap().len(), list["paid_minor"].as_u64(), list["lines"].as_u64()), (1, Some(2500), Some(2)));
+
+    // a batch the policy did not clear cannot be paid out
+    f.now.set(BLOCK_TIME - 60);
+    let denied = batch("payroll-2026-11", json!([{ "counterparty": "0x0000000000000000000000000000000000000001", "amount_minor": 2500 }]));
+    assert_eq!(denied["decision"], "denied");
+    assert!(f.call(pay::payout_confirm, json!({ "request_id": "payroll-2026-11", "line": 0, "tx": TX })).unwrap_err().contains("not_cleared"));
+    // a line paid to a name is not on chain
+    f.policy(1, json!({ "allowlist": ["ana"], "limits": { "USDC": { "approve_above": 1_000_000, "deny_above": 2_000_000, "daily_max": 5_000_000 } } }))
+        .unwrap();
+    batch("payroll-names", json!([{ "counterparty": "Ana", "amount_minor": 2500 }]));
+    assert!(f.call(pay::payout_confirm, json!({ "request_id": "payroll-names", "line": 0, "tx": TX })).unwrap_err().contains("not_on_chain"));
+    // another user cannot see or pay it
+    f.user.set(2);
+    assert!(f.call(pay::payouts, json!({ "request_id": "payroll-2026-12" })).unwrap_err().contains("not_found"));
+}
+
+#[test]
+fn a_transfer_that_does_not_pay_the_line_is_not_recorded() {
+    let mut f = fake();
+    f.policy(0, json!({ "allowlist": [SHOP], "limits": { "USDC": { "approve_above": 1_000_000, "deny_above": 2_000_000, "daily_max": 5_000_000 } } })).unwrap();
+    f.now.set(BLOCK_TIME + 30);
+    f.call(ops_guard::guard_action, json!({ "request_id": "payroll-late-1", "purpose": "payroll", "reference": "late", "currency": "USDC", "lines": [{ "counterparty": SHOP, "amount_minor": 2500 }] })).unwrap();
+    f.post = chain_with(Some(25_000_000));
+    let confirm = |f: &Fake| f.call(pay::payout_confirm, json!({ "request_id": "payroll-late-1", "line": 0, "tx": TX })).unwrap()["code"].clone();
+    assert_eq!(confirm(&f), "before_decision", "an older transfer is not this payout");
+    f.now.set(BLOCK_TIME - 30);
+    f.call(ops_guard::guard_action, json!({ "request_id": "payroll-ok-01", "purpose": "payroll", "reference": "ok", "currency": "USDC", "lines": [{ "counterparty": SHOP, "amount_minor": 2400 }] })).unwrap();
+    assert_eq!(f.call(pay::payout_confirm, json!({ "request_id": "payroll-ok-01", "line": 0, "tx": TX })).unwrap()["code"], "wrong_amount");
+    assert!(!f.stored().contains("tt-payouts"), "nothing paid");
+}

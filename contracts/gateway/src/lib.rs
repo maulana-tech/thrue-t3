@@ -127,6 +127,12 @@ mod guest {
         fn link_payments(req: GenericInput) -> Result<Vec<u8>, String> {
             core::with_user(&Node, req.input.as_deref(), |h, i| pay::link_payments(h, i))
         }
+        fn payout_confirm(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| pay::payout_confirm(h, i))
+        }
+        fn payouts(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| pay::payouts(h, i))
+        }
         // public: the code is what the owner shares, and the chain decides what was paid
         fn link_get(req: GenericInput) -> Result<Vec<u8>, String> {
             pay::link_get(&Node, req.input.as_deref())

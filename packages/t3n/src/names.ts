@@ -19,6 +19,7 @@ export const MAPS = {
   linkCodes: 'tt-link-codes',
   linkPayments: 'tt-link-payments',
   chainTxs: 'tt-chain-txs',
+  payouts: 'tt-payouts',
 } as const
 
 /** Written by the operator, read by the contract. The contract itself may not write them. */
@@ -42,6 +43,8 @@ export const USER_FUNCTIONS = [
   'link-list',
   'link-close',
   'link-payments',
+  'payout-confirm',
+  'payouts',
   'history',
 ] as const
 
@@ -56,7 +59,7 @@ export const PUBLIC_FUNCTIONS = ['link-get', 'link-pay'] as const
 
 /** The chain the gateway reads transfers from, and the functions that read it. */
 export const CHAIN_HOST = 'sepolia.base.org'
-export const CHAIN_FUNCTIONS: readonly string[] = ['link-pay']
+export const CHAIN_FUNCTIONS: readonly string[] = ['link-pay', 'payout-confirm']
 
 /** What the operator's own server may call for a user who signed in to this app (sponsored). */
 export const SPONSORED_FUNCTIONS = USER_FUNCTIONS

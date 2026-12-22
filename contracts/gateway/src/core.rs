@@ -35,6 +35,8 @@ pub mod maps {
     pub const LINK_PAYMENTS: &str = "tt-link-payments";
     /// Transactions already claimed, by chain and hash.
     pub const CHAIN_TXS: &str = "tt-chain-txs";
+    /// Lines of cleared payments that were paid on chain.
+    pub const PAYOUTS: &str = "tt-payouts";
 }
 
 pub trait Host {

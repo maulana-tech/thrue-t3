@@ -10,6 +10,7 @@ import {
   MessagesSquareIcon,
   RadarIcon,
   ScaleIcon,
+  UsersIcon,
 } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
@@ -42,6 +43,7 @@ const GROUPS = [
     label: 'ops-guard',
     items: [
       { title: 'Payments', href: '/app/payments', icon: GavelIcon },
+      { title: 'Payroll', href: '/app/payroll', icon: UsersIcon },
       { title: 'Payment links', href: '/app/links', icon: Link2Icon },
       { title: 'Schedules', href: '/app/schedules', icon: CalendarClockIcon },
       { title: 'Policy', href: '/app/policy', icon: ScaleIcon },

@@ -66,23 +66,6 @@ export const REASONS: Record<NonNullable<LinkPayment['reason']>, string> = {
   wrong_amount: 'The amount does not match the link',
 }
 
-export const BASE_SEPOLIA = {
-  chainId: '0x14a34',
-  chainName: 'Base Sepolia',
-  rpcUrls: ['https://sepolia.base.org'],
-  blockExplorerUrls: ['https://sepolia.basescan.org'],
-  nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-}
-
-/** The ERC-20 `transfer(to, amount)` call. `units` is in the token's smallest unit. */
-export function transferData(to: string, units: bigint): string {
-  const word = (hex: string) => hex.padStart(64, '0')
-  return `0xa9059cbb${word(to.slice(2).toLowerCase())}${word(units.toString(16))}`
-}
-
-/** amount_minor (two decimals) to the token's smallest unit. */
-export const toUnits = (minor: number, decimals: number) => BigInt(minor) * 10n ** BigInt(decimals - 2)
-
 /** "12.50" → 1250. Null when it is not an amount. */
 export function parseAmount(text: string): number | null {
   const m = /^\s*(\d{1,13})(?:[.,](\d{1,2}))?\s*$/.exec(text)

@@ -1,6 +1,6 @@
 import { agentCall } from '@thrue/t3n/agent'
 import { GatewayError, toGatewayError } from '@thrue/t3n/call'
-import { type GatewayFunction, MODEL_FUNCTIONS, SPONSORED_FUNCTIONS } from '@thrue/t3n/names'
+import { CHAIN_FUNCTIONS, type GatewayFunction, MODEL_FUNCTIONS, SPONSORED_FUNCTIONS } from '@thrue/t3n/names'
 import { NODE_URL } from '@/lib/config'
 import { allowed, readToken, sponsorConfig } from '@/lib/server/sponsor'
 
@@ -37,13 +37,15 @@ export async function POST(request: Request) {
   if (!(await allowed(`gw:${user}`, PER_MINUTE)))
     return refuse(429, 'too_many_requests', 'Too many requests from you. Wait a minute and try again.')
 
-  // a model call goes through the operator's grant, which holds the model hosts; nothing else needs one
+  // a call that leaves the enclave (a model, the chain) goes through the operator's grant, which holds the hosts
   const model = MODEL_FUNCTIONS.includes(fn)
+  const egress = model || CHAIN_FUNCTIONS.includes(fn)
   const call = agentCall({
     apiKey: config.apiKey,
     tenantDid: config.tenantDid,
     baseUrl: NODE_URL,
-    ...(model ? { ownerDid: config.tenantDid, timeoutMs: 75_000 } : { timeoutMs: 30_000 }),
+    ...(egress ? { ownerDid: config.tenantDid } : {}),
+    timeoutMs: model ? 75_000 : 30_000,
     retry: { waits: model ? [] : [5_000, 15_000] },
   })
   try {
