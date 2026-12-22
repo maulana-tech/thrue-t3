@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{json, Value};
 use thrue_gateway::core::{self, maps, Host};
-use thrue_gateway::{ai_guard, audit, id, ops_guard, pay, sec_guard};
+use thrue_gateway::{ai_guard, audit, docs, id, ops_guard, pay, sec_guard};
 
 type Call = fn(&Fake, Option<&[u8]>) -> Result<Vec<u8>, String>;
 type Post = Box<dyn Fn(&Value) -> Result<(u16, Vec<u8>), String>>;
@@ -1053,4 +1053,51 @@ fn a_policy_can_pay_only_proven_wallets() {
     rules["verified_wallets_only"] = json!(false);
     f.policy(1, rules).unwrap();
     assert_eq!(verdict(&f.pay("id-pay-4", &unproven, 10)), ("allowed", "within_policy"));
+}
+
+#[test]
+fn documents_are_kept_sealed_for_their_owner_only() {
+    let f = fake();
+    let put = |v: Value| f.call(docs::doc_put, v);
+    let text = "Kontrak kerja Rina Kusuma, gaji 12.000.000";
+    let d = put(json!({ "name": "  Kontrak   Rina ", "source": "pdf", "text": text })).unwrap()["doc"].clone();
+    assert_eq!(d["name"], "Kontrak Rina");
+    assert_eq!(d["version"], 1);
+    let id = d["id"].as_str().unwrap().to_string();
+    assert_eq!(f.call(docs::doc_get, json!({ "id": id })).unwrap()["text"], text);
+    let list = f.call(docs::doc_list, json!({})).unwrap();
+    assert_eq!(list["docs"].as_array().unwrap().len(), 1);
+    assert!(list["docs"][0].get("text").is_none(), "the list has no texts");
+
+    // an edit needs the version it was read at
+    assert!(put(json!({ "id": id, "base_version": 0, "name": "x", "source": "paste", "text": "new" })).unwrap_err().contains("doc_changed"));
+    let e = put(json!({ "id": id, "base_version": 1, "name": "Kontrak", "source": "paste", "text": "baru" })).unwrap();
+    assert_eq!(e["doc"]["version"], 2);
+    assert_eq!(e["doc"]["created_at"], d["created_at"]);
+
+    assert!(put(json!({ "name": "x", "source": "exe", "text": "a" })).unwrap_err().contains("invalid_input"));
+    assert!(put(json!({ "name": "x", "source": "text", "text": "  " })).unwrap_err().contains("invalid_input"));
+    assert!(put(json!({ "name": "x", "source": "text", "text": "a".repeat(32 * 1024 + 1) })).unwrap_err().contains("too_large"));
+    assert!(put(json!({ "name": "big", "source": "text", "text": "a".repeat(32 * 1024) })).is_ok(), "exactly 32 KiB fits");
+
+    // an agent and another person get nothing
+    f.agent.set(true);
+    assert!(f.call(docs::doc_list, json!({})).unwrap_err().contains("owner_only"));
+    assert!(f.call(docs::doc_get, json!({ "id": id })).unwrap_err().contains("owner_only"));
+    f.agent.set(false);
+    f.user.set(2);
+    assert!(f.call(docs::doc_get, json!({ "id": id })).unwrap_err().contains("not_found"));
+    assert_eq!(f.call(docs::doc_list, json!({})).unwrap()["docs"], json!([]));
+    f.user.set(1);
+
+    assert!(!f.logs.borrow().join("\n").contains("Rina"), "never in a log");
+    assert_eq!(f.call(docs::doc_delete, json!({ "id": id })).unwrap()["deleted"], id);
+    assert!(f.call(docs::doc_get, json!({ "id": id })).unwrap_err().contains("not_found"));
+    assert!(!f.stored().contains("baru"), "the text is gone");
+    assert!(f.call(docs::doc_delete, json!({ "id": id })).unwrap_err().contains("not_found"));
+
+    for i in 0..49 {
+        put(json!({ "name": format!("d{i}"), "source": "text", "text": "x" })).unwrap();
+    }
+    assert!(put(json!({ "name": "one more", "source": "text", "text": "x" })).unwrap_err().contains("too_many_docs"));
 }

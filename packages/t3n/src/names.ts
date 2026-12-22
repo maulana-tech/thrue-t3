@@ -25,6 +25,8 @@ export const MAPS = {
   idWallets: 'tt-id-wallets',
   idProofs: 'tt-id-proofs',
   idProofIds: 'tt-id-proof-ids',
+  docs: 'tt-docs',
+  docTexts: 'tt-doc-texts',
 } as const
 
 /** Written by the operator, read by the contract. The contract itself may not write them. */
@@ -36,6 +38,10 @@ export const USER_FUNCTIONS = [
   'safe-chat',
   'terms-get',
   'terms-set',
+  'doc-list',
+  'doc-get',
+  'doc-put',
+  'doc-delete',
   'scan',
   'policy-get',
   'policy-set',

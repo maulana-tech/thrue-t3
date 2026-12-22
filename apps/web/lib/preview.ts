@@ -281,6 +281,43 @@ const ANSWERS: Partial<Record<GatewayFunction, (input: Record<string, unknown>) 
   }),
   payouts: () => ({ payouts: [], lines: 3, paid_minor: 0, total_minor: 640050 }),
   'terms-get': () => ({ version: 1, updated_at: NOW - DAY, terms: ['PT Contoh Maju', 'Rina'] }),
+  'doc-list': () => ({
+    docs: [
+      {
+        id: 'a1b2c3d4e5f60718',
+        name: 'Kontrak vendor PT Contoh Maju',
+        source: 'pdf',
+        bytes: 6120,
+        version: 2,
+        created_at: NOW - 9 * DAY,
+        updated_at: NOW - DAY,
+      },
+      {
+        id: 'b2c3d4e5f6071829',
+        name: 'Payroll December',
+        source: 'csv',
+        bytes: 1840,
+        version: 1,
+        created_at: NOW - 3 * DAY,
+        updated_at: NOW - 3 * DAY,
+      },
+    ],
+    max_docs: 50,
+    max_bytes: 32768,
+    used_bytes: 7960,
+  }),
+  'doc-get': () => ({
+    doc: {
+      id: 'a1b2c3d4e5f60718',
+      name: 'Kontrak vendor PT Contoh Maju',
+      source: 'pdf',
+      bytes: 6120,
+      version: 2,
+      created_at: NOW - 9 * DAY,
+      updated_at: NOW - DAY,
+    },
+    text: 'Perjanjian kerja sama antara PT Contoh Maju dan Rina Kusuma.\n\nNilai kontrak: 48.000.000 per bulan, dibayar ke rekening DE89 3704 0044 0532 0130 00.',
+  }),
   'id-get': () => ({
     did: 'did:t3n:5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a',
     now: NOW,

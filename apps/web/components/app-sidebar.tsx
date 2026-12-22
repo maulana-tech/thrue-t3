@@ -4,6 +4,7 @@ import {
   CalendarClockIcon,
   EyeOffIcon,
   FingerprintIcon,
+  FolderLockIcon,
   HistoryIcon,
   HouseIcon,
   Link2Icon,
@@ -43,6 +44,7 @@ const GROUPS: { label: string; items: Item[] }[] = [
     items: [
       { title: 'Chat', href: '/app/chat', icon: MessagesSquareIcon, hint: 'Talk to a model, private words hidden' },
       { title: 'Quick task', href: '/app/ask', icon: MessageSquareLockIcon, hint: 'One question, one answer, nothing kept' },
+      { title: 'Documents', href: '/app/documents', icon: FolderLockIcon, hint: 'Texts kept sealed, to use again' },
     ],
   },
   {

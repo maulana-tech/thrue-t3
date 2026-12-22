@@ -23,6 +23,10 @@ interface contracts {
   safe-chat:      func(req: generic-input) -> result<list<u8>, string>;
   terms-get:      func(req: generic-input) -> result<list<u8>, string>;
   terms-set:      func(req: generic-input) -> result<list<u8>, string>;
+  doc-list:       func(req: generic-input) -> result<list<u8>, string>;
+  doc-get:        func(req: generic-input) -> result<list<u8>, string>;
+  doc-put:        func(req: generic-input) -> result<list<u8>, string>;
+  doc-delete:     func(req: generic-input) -> result<list<u8>, string>;
   // sec-guard (scope C)
   scan:           func(req: generic-input) -> result<list<u8>, string>;
   // ops-guard (scope A)

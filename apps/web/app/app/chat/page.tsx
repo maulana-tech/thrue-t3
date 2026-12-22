@@ -9,6 +9,7 @@ import {
   EyeOffIcon,
   HistoryIcon,
   Loader2Icon,
+  PaperclipIcon,
   PlusIcon,
   RotateCcwIcon,
   SendIcon,
@@ -18,6 +19,7 @@ import {
 } from 'lucide-react'
 import { type FormEvent, type KeyboardEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Counts } from '@/components/audit-table'
+import { DocPicker } from '@/components/doc-picker'
 import { Field, TextArea, TextInput } from '@/components/form'
 import { HiddenWords } from '@/components/hidden-words'
 import { Markdown } from '@/components/markdown'
@@ -29,6 +31,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { toast } from '@/components/ui/toast'
 import { ago, type Chat, type ChatMessage, loadChats, newChat, OPEN_CHAT, saveChats, titleOf } from '@/lib/chats'
+import { type DocMeta, getDoc, USE_DOC } from '@/lib/docs'
 import { errorText, explain } from '@/lib/text'
 import { cn } from '@/lib/utils'
 
@@ -62,6 +65,19 @@ export default function ChatPage() {
   const [historyOpen, setHistoryOpen] = useState(false)
   const [optionsOpen, setOptionsOpen] = useState(false)
   const [modelOpen, setModelOpen] = useState(false)
+  const [docOpen, setDocOpen] = useState(false)
+  // a document put into the composer, to ask about
+  const [attach, setAttach] = useState<{ at: number; text: string } | null>(null)
+  const pickDoc = (d: DocMeta, text: string) => setAttach({ at: Date.now(), text: `About the document "${d.name}":\n\n${text}\n\n---\n` })
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read once, when the page opens
+  useEffect(() => {
+    const doc = sessionStorage.getItem(USE_DOC)
+    if (!doc) return
+    sessionStorage.removeItem(USE_DOC)
+    getDoc(call, doc)
+      .then(r => pickDoc(r.doc, r.text))
+      .catch(() => toast.bad('Could not open the document'))
+  }, [])
   // whose conversations are in `chats`; nothing is saved before they are loaded, or the stored ones would be overwritten
   const [owner, setOwner] = useState<string | null>(null)
 
@@ -181,7 +197,21 @@ export default function ChatPage() {
       placeholder={current.messages.length ? 'Reply…' : 'Ask anything. Sensitive values are hidden before it leaves.'}
       onSend={send}
       autoFocus
+      attach={attach}
     >
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        className="text-muted-foreground"
+        aria-label="Use a document"
+        title="Use a document"
+        onClick={() => setDocOpen(true)}
+        disabled={unconnected}
+      >
+        <PaperclipIcon />
+      </Button>
+      <DocPicker open={docOpen} onOpenChange={setDocOpen} onPick={pickDoc} />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button type="button" variant="ghost" size="sm" className="text-muted-foreground" aria-label={`Kind of text: ${preset.title}`}>
@@ -560,6 +590,7 @@ function Composer({
   placeholder,
   onSend,
   autoFocus,
+  attach,
   children,
 }: {
   busy: boolean
@@ -567,10 +598,22 @@ function Composer({
   placeholder: string
   onSend: (text: string) => boolean
   autoFocus?: boolean
+  attach?: { at: number; text: string } | null
   children: ReactNode
 }) {
   const [text, setText] = useState('')
   const field = useRef<HTMLTextAreaElement>(null)
+  // a document goes before what is typed, and the caret after it for the question
+  useEffect(() => {
+    if (!attach) return
+    setText(t => attach.text + t)
+    requestAnimationFrame(() => {
+      const el = field.current
+      el?.focus()
+      el?.setSelectionRange(el.value.length, el.value.length)
+      if (el) el.scrollTop = el.scrollHeight
+    })
+  }, [attach])
   // grow with the text, up to a limit
   // biome-ignore lint/correctness/useExhaustiveDependencies: measure again whenever the text changes
   useEffect(() => {

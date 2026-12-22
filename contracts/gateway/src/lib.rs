@@ -5,6 +5,7 @@ pub mod ai_guard;
 pub mod audit;
 pub mod core;
 pub mod detect;
+pub mod docs;
 pub mod id;
 pub mod ops_guard;
 pub mod pay;
@@ -13,7 +14,7 @@ pub mod sec_guard;
 #[cfg(all(target_arch = "wasm32", feature = "component"))]
 mod guest {
     use crate::core::Host;
-    use crate::{ai_guard, audit, core, id, ops_guard, pay, sec_guard};
+    use crate::{ai_guard, audit, core, docs, id, ops_guard, pay, sec_guard};
 
     wit_bindgen::generate!({
         world: "thrue-gateway",
@@ -91,6 +92,18 @@ mod guest {
         }
         fn terms_set(req: GenericInput) -> Result<Vec<u8>, String> {
             core::with_user(&Node, req.input.as_deref(), |h, i| ai_guard::terms_set(h, i))
+        }
+        fn doc_list(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| docs::doc_list(h, i))
+        }
+        fn doc_get(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| docs::doc_get(h, i))
+        }
+        fn doc_put(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| docs::doc_put(h, i))
+        }
+        fn doc_delete(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| docs::doc_delete(h, i))
         }
         fn scan(req: GenericInput) -> Result<Vec<u8>, String> {
             core::with_user(&Node, req.input.as_deref(), |h, i| sec_guard::scan_code(h, i))

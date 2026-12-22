@@ -15,8 +15,9 @@ import {
   SparklesIcon,
 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useEffect, useState } from 'react'
 import { Counts } from '@/components/audit-table'
+import { DocPicker } from '@/components/doc-picker'
 import { Field, Submit, TextArea, TextInput, useAction } from '@/components/form'
 import { HiddenWords } from '@/components/hidden-words'
 import { Markdown } from '@/components/markdown'
@@ -27,6 +28,7 @@ import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { toast } from '@/components/ui/toast'
 import { loadChats, newChat, OPEN_CHAT, saveChats, titleOf } from '@/lib/chats'
+import { type DocMeta, getDoc, USE_DOC } from '@/lib/docs'
 import { SAMPLE } from '@/lib/preview'
 import { explain } from '@/lib/text'
 import { cn } from '@/lib/utils'
@@ -71,6 +73,24 @@ export default function AskPage() {
   const [terms, setTerms] = useState(preview ? SAMPLE.terms : '')
   const [preset, setPreset] = useState<Preset>(preview ? 'invoice' : 'general')
   const [modelOpen, setModelOpen] = useState(false)
+  const [docOpen, setDocOpen] = useState(false)
+  const [doc, setDoc] = useState<string | null>(null)
+  const pickDoc = (d: DocMeta, text: string) => {
+    setInput(text)
+    setDoc(d.name)
+    if (d.source === 'code' || d.source === 'json') setPreset('code-review')
+    else if (d.source === 'csv') setPreset('payroll')
+  }
+  // a document sent here from the documents page, by id
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read once, when the page opens
+  useEffect(() => {
+    const id = sessionStorage.getItem(USE_DOC)
+    if (!id) return
+    sessionStorage.removeItem(USE_DOC)
+    getDoc(call, id)
+      .then(r => pickDoc(r.doc, r.text))
+      .catch(() => toast.bad('Could not open the document'))
+  }, [])
   const [copied, setCopied] = useState(false)
   const [took, setTook] = useState(0)
   const unconnected = !!model && !model.apiKey
@@ -186,9 +206,22 @@ export default function AskPage() {
                 rows={10}
                 readOnly={preview}
                 value={input}
-                onChange={e => setInput(e.target.value)}
+                onChange={e => {
+                  setInput(e.target.value)
+                  if (!e.target.value) setDoc(null)
+                }}
                 placeholder="Paste the e-mail, invoice, payroll rows or code here."
               />
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Button type="button" variant="outline" size="sm" onClick={() => setDocOpen(true)} disabled={preview}>
+                  <FileTextIcon /> From documents
+                </Button>
+                {doc && (
+                  <span className="truncate">
+                    Using <span className="font-medium text-foreground">{doc}</span>
+                  </span>
+                )}
+              </div>
             </Field>
             <div className="grid gap-1.5">
               <span className="text-sm font-medium" aria-hidden>
@@ -215,6 +248,7 @@ export default function AskPage() {
               <span className="text-xs text-muted-foreground">{HINT[preset]}</span>
             </div>
             <HiddenWords />
+            <DocPicker open={docOpen} onOpenChange={setDocOpen} onPick={pickDoc} />
             <Field label="Also hide, this time only" htmlFor="terms" hint="Separated by commas.">
               <TextInput id="terms" readOnly={preview} value={terms} onChange={e => setTerms(e.target.value)} placeholder="Optional" />
             </Field>

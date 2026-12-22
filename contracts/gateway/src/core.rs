@@ -43,6 +43,10 @@ pub mod maps {
     pub const ID_WALLETS: &str = "tt-id-wallets";
     pub const ID_PROOFS: &str = "tt-id-proofs";
     pub const ID_PROOF_IDS: &str = "tt-id-proof-ids";
+    /// Each person's list of documents, without their texts.
+    pub const DOCS: &str = "tt-docs";
+    /// A document's text, by user and id.
+    pub const DOC_TEXTS: &str = "tt-doc-texts";
 }
 
 pub trait Host {
