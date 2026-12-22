@@ -115,3 +115,51 @@ Siti Aminah
     assert!(scan(code, Mode::Pii, &terms).findings.iter().all(|f| !matches!(f.kind, "PASSWORD" | "SECRET")));
     assert!(scan(code, Mode::Secrets, &terms).findings.iter().all(|f| matches!(f.kind, "PASSWORD" | "SECRET")));
 }
+
+#[test]
+fn random_literals_are_keys_and_ordinary_strings_are_not() {
+    for key in ["'9vQ2xL7mTz4RkP0bWs8NdY3h'", "\"Zx8kq2LmT9vB4nRw7Pd1sYc6Fh3J\"", "`8f14e45fceea167a5a36dedd4bea2543a9e1b2c3`"] {
+        assert_eq!(found(&format!("const v1 = {key}"), Mode::Secrets), [(1, "HIGH_ENTROPY")], "{key}");
+    }
+    for plain in [
+        "'550e8400-e29b-41d4-a716-446655440000'",
+        "'https://api.example.com/v1/items'",
+        "'/usr/local/lib/node_modules/thing'",
+        "'ThisIsMyCamelCaseIdentifier1'",
+        "'release-2026-12-22-build'",
+        "'package.json.lock.backup12345'",
+        "'abcdefghijklmnopqrstuvwxyz'",
+    ] {
+        assert_eq!(found(&format!("x = {plain}"), Mode::All), [], "{plain}");
+    }
+}
+
+#[test]
+fn references_in_code_are_not_secrets() {
+    for code in [
+        "const provider = { ...model, apiKey: model.apiKey }",
+        "await pay({ token: payment.token })",
+        "data: { password: hashedPassword }",
+        "<PixelBand seed={3} />",
+        "const privateKey = `0x${hex}`",
+        "impl exports::z::credential_prover::Guest for Component {}",
+        "if (token == expected) {}",
+        "USDT: '0x55d398326f99059fF775485246999027B3197955',",
+        "\"./secrets\": \"./src/secrets.ts\",",
+        "Kind::Password => \"PASSWORD\",",
+        "secrets: 'tt-secrets',",
+        "private toToken = new Map<string, string>()",
+        "export const SECRET_PLACEHOLDER: Record<SecretKind, string> = {",
+        "\"secrets\" => Mode::Secrets,",
+        "// the password is hashed before it is stored",
+        "error: 'Current password is incorrect'",
+        "placeholder=\"you@example.com\"",
+        "password: hashed,",
+        "token: '[TOKEN]',",
+    ] {
+        assert_eq!(found(code, Mode::Secrets), [], "{code}");
+    }
+    for (code, kind) in [("db_password: hunter22", "PASSWORD"), ("const apiKey = 'sk_9fQ2mL7xT4vR8kP1'", "SECRET"), ("token = 'a1b2c3d4e5'", "SECRET")] {
+        assert_eq!(found(code, Mode::Secrets), [(1, kind)], "{code}");
+    }
+}

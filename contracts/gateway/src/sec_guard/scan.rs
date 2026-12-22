@@ -2,6 +2,7 @@
 //! means "none of these patterns", not "safe".
 
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 
 use crate::detect::{self, Kind, Options, Span};
 
@@ -18,6 +19,9 @@ pub enum Mode {
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
 pub struct Finding {
+    /// The file, when the caller named one.
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub path: String,
     pub line: usize,
     #[serde(rename = "type")]
     pub kind: &'static str,
@@ -27,6 +31,9 @@ pub struct Finding {
     /// names and addresses there cannot be recognised.
     #[serde(rename = "redactedExcerpt")]
     pub excerpt: String,
+    /// Stable id for "not a problem" lists: a hash of the path, the type and the redacted line, so it holds no value
+    /// and survives edits elsewhere in the file.
+    pub fingerprint: String,
 }
 
 pub struct Report {
@@ -36,7 +43,22 @@ pub struct Report {
 
 /// `terms` are names and other values the caller wants reported and hidden.
 pub fn scan(code: &str, mode: Mode, terms: &[String]) -> Report {
-    let spans = detect::detect(code, &Options { wallets: true, terms, ..Options::default() });
+    scan_file("", code, mode, terms)
+}
+
+/// The fingerprint of a finding; see [`Finding::fingerprint`].
+pub fn fingerprint(path: &str, kind: &str, excerpt: &str) -> String {
+    let mut h = Sha256::new();
+    for part in [path, kind, excerpt.trim()] {
+        h.update(part.as_bytes());
+        h.update([0]);
+    }
+    hex::encode(&h.finalize()[..8])
+}
+
+/// [`scan`] for one file of several; `path` is copied into each finding and its fingerprint.
+pub fn scan_file(path: &str, code: &str, mode: Mode, terms: &[String]) -> Report {
+    let spans = detect::detect(code, &Options { wallets: true, terms, code: true, ..Options::default() });
     let lines = Lines::new(code);
     let mut found: Vec<(usize, Rule)> = Vec::new();
     for s in &spans {
@@ -60,12 +82,9 @@ pub fn scan(code: &str, mode: Mode, terms: &[String]) -> Report {
     let hidden = free_text(code);
     let findings = found
         .into_iter()
-        .map(|(line, (kind, severity, message))| Finding {
-            line: line + 1,
-            kind,
-            severity,
-            message,
-            excerpt: excerpt(code, lines.range(line), &spans, &hidden),
+        .map(|(line, (kind, severity, message))| {
+            let excerpt = excerpt(code, lines.range(line), &spans, &hidden);
+            Finding { path: path.to_string(), line: line + 1, kind, severity, message, fingerprint: fingerprint(path, kind, &excerpt), excerpt }
         })
         .collect();
     Report { findings, truncated }
@@ -80,12 +99,17 @@ fn describe(kind: Kind, value: &str) -> Option<(&'static str, &'static str)> {
         Kind::Password => ("high", "Password written in the source"),
         Kind::Jwt | Kind::Token => ("high", "Access token"),
         Kind::Secret => ("high", "Value assigned to a secret-looking name"),
+        Kind::HighEntropy => ("high", "Random-looking string: a key or token without a known prefix"),
         Kind::Iban => ("high", "Personal data: bank account (IBAN)"),
         Kind::Card => ("high", "Personal data: payment card number"),
         // 1000000000000000 is a constant, not a person
         Kind::IdNumber if value.ends_with("000000") => return None,
         Kind::IdNumber => ("high", "Personal data: national id number"),
         Kind::Account => ("high", "Personal data: bank account number"),
+        // documentation addresses (RFC 2606)
+        Kind::Email if [".example", "@example.", "@test.", ".test", ".invalid", ".localhost"].iter().any(|d| value.to_ascii_lowercase().contains(d)) => {
+            return None
+        }
         Kind::Email => ("medium", "Personal data: e-mail address"),
         Kind::Phone => ("medium", "Personal data: phone number"),
         Kind::Custom => ("medium", "A value you asked to keep out"),

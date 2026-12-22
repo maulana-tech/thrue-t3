@@ -28,6 +28,10 @@ interface contracts {
   guard-action:   func(req: generic-input) -> result<list<u8>, string>;
   resolve-action: func(req: generic-input) -> result<list<u8>, string>;
   decisions:      func(req: generic-input) -> result<list<u8>, string>;
+  schedule-set:    func(req: generic-input) -> result<list<u8>, string>;
+  schedule-list:   func(req: generic-input) -> result<list<u8>, string>;
+  schedule-delete: func(req: generic-input) -> result<list<u8>, string>;
+  run-due:         func(req: generic-input) -> result<list<u8>, string>;
   // Audit
   history:        func(req: generic-input) -> result<list<u8>, string>;
   stats:          func(req: generic-input) -> result<list<u8>, string>;

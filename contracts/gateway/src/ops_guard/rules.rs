@@ -20,6 +20,29 @@ pub struct Limit {
     pub daily_max: u64,
 }
 
+/// A tighter cap for one counterparty, in one currency.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct CounterpartyLimit {
+    pub counterparty: String,
+    pub currency: String,
+    /// Above this, a payment to this counterparty is denied.
+    pub max_per_payment: u64,
+}
+
+/// What one agent may ask for, in one currency. An agent without a row only has the general limits.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct AgentLimit {
+    /// `did:t3n:` and 40 hex characters.
+    pub agent: String,
+    pub currency: String,
+    /// Above this, the agent's request is denied.
+    pub max_per_payment: u64,
+    /// Most this agent may get allowed or approved in one UTC day.
+    pub daily_max: u64,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Rules {
@@ -28,6 +51,17 @@ pub struct Rules {
     pub paused: bool,
     pub allowlist: Vec<String>,
     pub limits: BTreeMap<String, Limit>,
+    #[serde(default)]
+    pub counterparty_limits: Vec<CounterpartyLimit>,
+    #[serde(default)]
+    pub agent_limits: Vec<AgentLimit>,
+    /// Every request an agent makes waits for the owner, however small.
+    #[serde(default)]
+    pub agents_need_approval: bool,
+}
+
+fn valid_did(d: &str) -> bool {
+    d.strip_prefix("did:t3n:").is_some_and(|h| h.len() == 40 && h.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()))
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -64,6 +98,28 @@ impl Rules {
             if l.approve_above > l.deny_above || l.deny_above > MAX_AMOUNT || l.daily_max > MAX_AMOUNT {
                 return Err("limits must satisfy approve_above <= deny_above and stay below 2^53");
             }
+        }
+        if self.counterparty_limits.len() > 200 || self.agent_limits.len() > 50 {
+            return Err("at most 200 counterparty limits and 50 agent limits");
+        }
+        for l in &mut self.counterparty_limits {
+            l.counterparty = normalise(&l.counterparty);
+            if l.counterparty.is_empty() || l.counterparty.len() > 128 || !valid_currency(&l.currency) || l.max_per_payment > MAX_AMOUNT {
+                return Err("a counterparty limit needs a counterparty, a currency and an amount below 2^53");
+            }
+        }
+        for l in &mut self.agent_limits {
+            l.agent = l.agent.trim().to_lowercase();
+            if !valid_did(&l.agent) || !valid_currency(&l.currency) || l.max_per_payment > MAX_AMOUNT || l.daily_max > MAX_AMOUNT {
+                return Err("an agent limit needs a did:t3n agent, a currency and amounts below 2^53");
+            }
+        }
+        let mut keys: Vec<_> = self.counterparty_limits.iter().map(|l| (&l.counterparty, &l.currency)).collect();
+        keys.sort();
+        let mut agents: Vec<_> = self.agent_limits.iter().map(|l| (&l.agent, &l.currency)).collect();
+        agents.sort();
+        if keys.windows(2).any(|w| w[0] == w[1]) || agents.windows(2).any(|w| w[0] == w[1]) {
+            return Err("one limit per counterparty or agent and currency");
         }
         Ok(self)
     }
@@ -133,10 +189,22 @@ pub fn total(lines: &[Line]) -> u64 {
     lines.iter().fold(0, |sum, l| sum.saturating_add(l.amount_minor))
 }
 
+/// An agent making the request, and what it already got today in this currency.
+#[derive(Clone, Copy)]
+pub struct AgentCall<'a> {
+    pub did: &'a str,
+    pub spent: u64,
+}
+
 /// Decides on a payment, or on a whole payroll batch: one bad line denies the batch, so nobody is paid from a batch
 /// that was not cleared. `spent` is what the day already holds. Anything the policy does not cover is denied.
 /// Counterparties in `lines` must be normalised.
 pub fn decide(policy: Option<&Policy>, sanctions: Option<&Sanctions>, currency: &str, lines: &[Line], spent: u64) -> Verdict {
+    decide_for(policy, sanctions, currency, lines, spent, None)
+}
+
+/// [`decide`], with the agent's own limits when an agent asks.
+pub fn decide_for(policy: Option<&Policy>, sanctions: Option<&Sanctions>, currency: &str, lines: &[Line], spent: u64, agent: Option<AgentCall>) -> Verdict {
     let verdict = |decision, reason| Verdict { decision, reason, issues: Vec::new() };
     let Some(policy) = policy else { return verdict(Decision::Denied, "no_policy") };
     if policy.rules.paused {
@@ -153,6 +221,13 @@ pub fn decide(policy: Option<&Policy>, sanctions: Option<&Sanctions>, currency: 
             "counterparty_not_allowed"
         } else if l.amount_minor > limit.deny_above {
             "above_limit"
+        } else if policy
+            .rules
+            .counterparty_limits
+            .iter()
+            .any(|c| c.counterparty == l.counterparty && c.currency == currency && l.amount_minor > c.max_per_payment)
+        {
+            "above_counterparty_limit"
         } else {
             continue;
         };
@@ -163,10 +238,17 @@ pub fn decide(policy: Option<&Policy>, sanctions: Option<&Sanctions>, currency: 
         return Verdict { decision: Decision::Denied, reason, issues };
     }
     let total = total(lines);
+    let agent_limit = agent.and_then(|a| policy.rules.agent_limits.iter().find(|l| l.agent == a.did && l.currency == currency).map(|l| (l, a.spent)));
     if spent.saturating_add(total) > limit.daily_max {
         verdict(Decision::Denied, "daily_limit")
+    } else if agent_limit.is_some_and(|(l, _)| total > l.max_per_payment) {
+        verdict(Decision::Denied, "above_agent_limit")
+    } else if agent_limit.is_some_and(|(l, got)| got.saturating_add(total) > l.daily_max) {
+        verdict(Decision::Denied, "agent_daily_limit")
     } else if total > limit.approve_above {
         verdict(Decision::ApprovalRequired, "above_approval_threshold")
+    } else if agent.is_some() && policy.rules.agents_need_approval {
+        verdict(Decision::ApprovalRequired, "agent_needs_approval")
     } else {
         verdict(Decision::Allowed, "within_policy")
     }

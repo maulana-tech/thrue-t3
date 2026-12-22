@@ -8,7 +8,7 @@ pub mod detect;
 pub mod ops_guard;
 pub mod sec_guard;
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", feature = "component"))]
 mod guest {
     use crate::core::Host;
     use crate::{ai_guard, audit, ops_guard, sec_guard};
@@ -98,6 +98,18 @@ mod guest {
         }
         fn decisions(req: GenericInput) -> Result<Vec<u8>, String> {
             ops_guard::decisions(&Node, req.input.as_deref())
+        }
+        fn schedule_set(req: GenericInput) -> Result<Vec<u8>, String> {
+            ops_guard::schedule::schedule_set(&Node, req.input.as_deref())
+        }
+        fn schedule_list(req: GenericInput) -> Result<Vec<u8>, String> {
+            ops_guard::schedule::schedule_list(&Node, req.input.as_deref())
+        }
+        fn schedule_delete(req: GenericInput) -> Result<Vec<u8>, String> {
+            ops_guard::schedule::schedule_delete(&Node, req.input.as_deref())
+        }
+        fn run_due(req: GenericInput) -> Result<Vec<u8>, String> {
+            ops_guard::schedule::run_due(&Node, req.input.as_deref())
         }
         fn history(req: GenericInput) -> Result<Vec<u8>, String> {
             audit::history(&Node, req.input.as_deref())

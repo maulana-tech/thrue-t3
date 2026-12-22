@@ -25,6 +25,8 @@ pub mod maps {
     pub const REFERENCES: &str = "tt-references";
     pub const SPEND: &str = "tt-spend";
     pub const SANCTIONS: &str = "tt-sanctions";
+    /// Scheduled payments, by user.
+    pub const SCHEDULES: &str = "tt-schedules";
 }
 
 pub trait Host {
