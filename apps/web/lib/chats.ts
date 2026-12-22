@@ -31,6 +31,8 @@ export type Chat = {
 /** Kept in this browser only, per account. The values are in clear text here: they never leave unredacted. */
 const slot = (did: string) => `tt-chats:${did}`
 export const MAX_CHATS = 50
+/** sessionStorage: the conversation the chat page opens with, set by "Continue in chat". */
+export const OPEN_CHAT = 'tt-chat-open'
 
 export function loadChats(did: string): Chat[] {
   try {

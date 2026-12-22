@@ -37,6 +37,8 @@ pub mod maps {
     pub const CHAIN_TXS: &str = "tt-chain-txs";
     /// Lines of cleared payments that were paid on chain.
     pub const PAYOUTS: &str = "tt-payouts";
+    /// Each person's own words to hide.
+    pub const TERMS: &str = "tt-terms";
 }
 
 pub trait Host {

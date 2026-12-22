@@ -19,6 +19,7 @@ import {
 import { type FormEvent, type KeyboardEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Counts } from '@/components/audit-table'
 import { Field, TextArea, TextInput } from '@/components/form'
+import { HiddenWords } from '@/components/hidden-words'
 import { Markdown } from '@/components/markdown'
 import { ModelPicker } from '@/components/model-picker'
 import { Banner } from '@/components/pieces'
@@ -26,7 +27,7 @@ import { useSession } from '@/components/session'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
-import { ago, type Chat, type ChatMessage, loadChats, newChat, saveChats, titleOf } from '@/lib/chats'
+import { ago, type Chat, type ChatMessage, loadChats, newChat, OPEN_CHAT, saveChats, titleOf } from '@/lib/chats'
 import { errorText, explain } from '@/lib/text'
 import { cn } from '@/lib/utils'
 
@@ -66,6 +67,11 @@ export default function ChatPage() {
   useEffect(() => {
     setChats(loadChats(did))
     setOwner(did)
+    const open = sessionStorage.getItem(OPEN_CHAT)
+    if (open) {
+      sessionStorage.removeItem(OPEN_CHAT)
+      setId(open)
+    }
   }, [did])
   useEffect(() => {
     if (owner === did) saveChats(did, chats)
@@ -279,7 +285,7 @@ export default function ChatPage() {
                 ))}
               </ul>
               <p className="text-center text-xs text-muted-foreground">
-                Detection is a safeguard, not a guarantee. Names are only hidden when you list them under Options.
+                Detection is a safeguard, not a guarantee. Names are hidden when you list them under Options.
               </p>
             </div>
           </div>
@@ -302,10 +308,11 @@ export default function ChatPage() {
             <SheetTitle className="text-base font-medium">Conversation options</SheetTitle>
             <SheetDescription className="mt-1 text-muted-foreground">These apply to every message in this conversation.</SheetDescription>
           </div>
+          <HiddenWords />
           <Field
-            label="Also hide"
+            label="Also hide in this conversation"
             htmlFor="chat-terms"
-            hint="Names of people and companies are not recognised on their own. List them here, separated by commas."
+            hint="Separated by commas. Kept with the conversation in this browser."
           >
             <TextInput
               id="chat-terms"

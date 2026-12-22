@@ -21,6 +21,8 @@ interface contracts {
   // ai-guard (scope B)
   safe-llm-call:  func(req: generic-input) -> result<list<u8>, string>;
   safe-chat:      func(req: generic-input) -> result<list<u8>, string>;
+  terms-get:      func(req: generic-input) -> result<list<u8>, string>;
+  terms-set:      func(req: generic-input) -> result<list<u8>, string>;
   // sec-guard (scope C)
   scan:           func(req: generic-input) -> result<list<u8>, string>;
   // ops-guard (scope A)

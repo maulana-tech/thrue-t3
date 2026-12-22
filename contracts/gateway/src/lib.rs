@@ -85,6 +85,12 @@ mod guest {
         fn safe_chat(req: GenericInput) -> Result<Vec<u8>, String> {
             core::with_user(&Node, req.input.as_deref(), |h, i| ai_guard::safe_chat(h, i))
         }
+        fn terms_get(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| ai_guard::terms_get(h, i))
+        }
+        fn terms_set(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| ai_guard::terms_set(h, i))
+        }
         fn scan(req: GenericInput) -> Result<Vec<u8>, String> {
             core::with_user(&Node, req.input.as_deref(), |h, i| sec_guard::scan_code(h, i))
         }

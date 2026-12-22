@@ -105,3 +105,9 @@ export function chat(
     ...(provider ? { provider: { base_url: provider.baseUrl, api_key: provider.apiKey, model: provider.model } } : {}),
   })
 }
+
+/** The person's own words to hide. Every ask and chat hides them, also an agent's; only the person reads the list. */
+export type SavedTerms = { version: number; updated_at: number; terms: string[] }
+export const getTerms = (call: Call) => call<SavedTerms>('terms-get', {})
+export const setTerms = (call: Call, baseVersion: number, terms: string[]) =>
+  call<SavedTerms>('terms-set', { base_version: baseVersion, terms })

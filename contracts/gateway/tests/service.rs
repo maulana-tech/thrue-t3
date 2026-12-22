@@ -852,3 +852,39 @@ fn a_transfer_that_does_not_pay_the_line_is_not_recorded() {
     assert_eq!(f.call(pay::payout_confirm, json!({ "request_id": "payroll-ok-01", "line": 0, "tx": TX })).unwrap()["code"], "wrong_amount");
     assert!(!f.stored().contains("tt-payouts"), "nothing paid");
 }
+
+#[test]
+fn saved_words_are_hidden_in_every_ask_and_chat_and_only_the_person_reads_them() {
+    let f = fake();
+    let set = |base: u32, terms: Value| f.call(ai_guard::terms_set, json!({ "base_version": base, "terms": terms }));
+    let s = set(0, json!(["PT Contoh  Maju", "rina", "Rina", "Proyek Garuda"])).unwrap();
+    assert_eq!(s["version"], 1);
+    assert_eq!(s["terms"], json!(["Proyek Garuda", "PT Contoh Maju", "rina"]), "trimmed, once each, sorted");
+    assert!(set(0, json!(["x2"])).unwrap_err().contains("terms_changed"), "an old tab cannot overwrite");
+    assert!(set(1, json!(["x"])).unwrap_err().contains("invalid_input"));
+    assert!(set(1, json!((0..201).map(|i| format!("name {i}")).collect::<Vec<_>>())).unwrap_err().contains("too_many_terms"));
+
+    let chat = json!({ "request_id": "chat-terms-1", "messages": [{ "role": "user", "content": "Ask Rina about Proyek Garuda at PT Contoh Maju" }] });
+    let r = f.call(ai_guard::safe_chat, chat.clone()).unwrap();
+    assert!(r["answer"].as_str().unwrap().contains("Rina"), "restored");
+    let sent = f.sent.borrow().last().unwrap().2.clone();
+    for word in ["Rina", "Garuda", "Contoh"] {
+        assert!(!sent.contains(word), "{word} reached the model");
+    }
+    let ask = f.call(ai_guard::safe_llm_call, json!({ "request_id": "ask-terms-1", "preset": "general", "instruction": "Reply", "input": "Hi rina" })).unwrap();
+    assert_eq!(ask["status"], "ok");
+    assert!(!f.sent.borrow().last().unwrap().2.contains("rina"));
+
+    // an agent's call hides them too, but the agent cannot read the list
+    f.agent.set(true);
+    f.call(ai_guard::safe_chat, json!({ "request_id": "chat-terms-2", "messages": [{ "role": "user", "content": "Rina" }] })).unwrap();
+    assert!(!f.sent.borrow().last().unwrap().2.contains("Rina"));
+    assert!(f.call(ai_guard::terms_get, json!({})).unwrap_err().contains("owner_only"));
+    assert!(set(1, json!([])).unwrap_err().contains("owner_only"));
+    f.agent.set(false);
+
+    assert!(!f.stored().replace(r#""terms":["Proyek Garuda","PT Contoh Maju","rina"]"#, "").contains("Garuda"), "only in the list itself");
+    assert!(!f.logs.borrow().join("\n").contains("Garuda"));
+    f.user.set(2);
+    assert_eq!(f.call(ai_guard::terms_get, json!({})).unwrap()["terms"], json!([]));
+}

@@ -2,6 +2,9 @@
 
 pub mod llm;
 pub mod redact;
+pub mod terms;
+
+pub use terms::{terms_get, terms_set};
 
 use serde::Deserialize;
 use serde_json::json;
@@ -46,7 +49,8 @@ pub fn safe_llm_call(h: &impl Host, input: Option<&[u8]>) -> Reply {
     }
     check_terms(&req.redact_terms)?;
     let own = req.provider.as_ref().map(Target::own).transpose().map_err(|m| refuse("invalid_provider", m))?;
-    let ask = Ask { op: "safe_llm_call", request_id: &req.request_id, preset, terms: &req.redact_terms, own };
+    let hide = terms::with_saved(h, &c.subject, &req.redact_terms)?;
+    let ask = Ask { op: "safe_llm_call", request_id: &req.request_id, preset, terms: &hide, own };
     answer(h, &c, ask, &[&req.instruction, &req.input], |target, masked| llm::request_body(target, preset, &masked[0], &masked[1]))
 }
 
@@ -104,7 +108,8 @@ pub fn safe_chat(h: &impl Host, input: Option<&[u8]>) -> Reply {
     if let Some(s) = system {
         texts.push(s);
     }
-    let ask = Ask { op: "safe_chat", request_id: &req.request_id, preset, terms: &req.redact_terms, own };
+    let hide = terms::with_saved(h, &c.subject, &req.redact_terms)?;
+    let ask = Ask { op: "safe_chat", request_id: &req.request_id, preset, terms: &hide, own };
     answer(h, &c, ask, &texts, |target, masked| {
         let turns: Vec<(&str, String)> = req.messages.iter().zip(masked).map(|(t, m)| (t.role.as_str(), m.clone())).collect();
         llm::chat_body(target, preset, system.map(|_| masked[n].as_str()), &turns)

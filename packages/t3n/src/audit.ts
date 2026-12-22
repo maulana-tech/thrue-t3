@@ -4,7 +4,7 @@ export type Count = { type: string; count: number }
 
 export type AuditEntry = {
   audit_ref: string
-  action: 'safe_llm_call' | 'scan' | 'guard_action' | 'resolve_action'
+  action: 'safe_llm_call' | 'safe_chat' | 'scan' | 'guard_action' | 'resolve_action' | 'link_payment' | 'payout'
   at: number
   outcome: string
   agent?: string

@@ -20,6 +20,7 @@ export const MAPS = {
   linkPayments: 'tt-link-payments',
   chainTxs: 'tt-chain-txs',
   payouts: 'tt-payouts',
+  terms: 'tt-terms',
 } as const
 
 /** Written by the operator, read by the contract. The contract itself may not write them. */
@@ -29,6 +30,8 @@ export const OPERATOR_MAPS: readonly string[] = [MAPS.secrets, MAPS.config, MAPS
 export const USER_FUNCTIONS = [
   'safe-llm-call',
   'safe-chat',
+  'terms-get',
+  'terms-set',
   'scan',
   'policy-get',
   'policy-set',
