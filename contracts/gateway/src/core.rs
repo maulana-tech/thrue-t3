@@ -27,6 +27,14 @@ pub mod maps {
     pub const SANCTIONS: &str = "tt-sanctions";
     /// Scheduled payments, by user.
     pub const SCHEDULES: &str = "tt-schedules";
+    /// Payment links, by user and code.
+    pub const LINKS: &str = "tt-links";
+    /// Which user a link code belongs to.
+    pub const LINK_CODES: &str = "tt-link-codes";
+    /// Transfers recorded for a link, newest first.
+    pub const LINK_PAYMENTS: &str = "tt-link-payments";
+    /// Transactions already claimed, by chain and hash.
+    pub const CHAIN_TXS: &str = "tt-chain-txs";
 }
 
 pub trait Host {

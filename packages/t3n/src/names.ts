@@ -15,6 +15,10 @@ export const MAPS = {
   spend: 'tt-spend',
   sanctions: 'tt-sanctions',
   schedules: 'tt-schedules',
+  links: 'tt-links',
+  linkCodes: 'tt-link-codes',
+  linkPayments: 'tt-link-payments',
+  chainTxs: 'tt-chain-txs',
 } as const
 
 /** Written by the operator, read by the contract. The contract itself may not write them. */
@@ -34,6 +38,10 @@ export const USER_FUNCTIONS = [
   'schedule-list',
   'schedule-delete',
   'run-due',
+  'link-create',
+  'link-list',
+  'link-close',
+  'link-payments',
   'history',
 ] as const
 
@@ -43,10 +51,17 @@ export const AGENT_FUNCTIONS = ['safe-llm-call', 'safe-chat', 'scan', 'guard-act
 /** The functions that call a model, and so need the model's host in their grant. */
 export const MODEL_FUNCTIONS: readonly string[] = ['safe-llm-call', 'safe-chat']
 
+/** Anyone may call these: a link's code is what its owner shares, and the chain decides what was paid. */
+export const PUBLIC_FUNCTIONS = ['link-get', 'link-pay'] as const
+
+/** The chain the gateway reads transfers from, and the functions that read it. */
+export const CHAIN_HOST = 'sepolia.base.org'
+export const CHAIN_FUNCTIONS: readonly string[] = ['link-pay']
+
 /** What the operator's own server may call for a user who signed in to this app (sponsored). */
 export const SPONSORED_FUNCTIONS = USER_FUNCTIONS
 
-export type GatewayFunction = (typeof USER_FUNCTIONS)[number] | 'stats' | 'due-users'
+export type GatewayFunction = (typeof USER_FUNCTIONS)[number] | (typeof PUBLIC_FUNCTIONS)[number] | 'stats' | 'due-users'
 export type AgentFunction = (typeof AGENT_FUNCTIONS)[number]
 
 const DID = /^did:t3n:([0-9a-f]{40})$/

@@ -6,12 +6,13 @@ pub mod audit;
 pub mod core;
 pub mod detect;
 pub mod ops_guard;
+pub mod pay;
 pub mod sec_guard;
 
 #[cfg(all(target_arch = "wasm32", feature = "component"))]
 mod guest {
     use crate::core::Host;
-    use crate::{ai_guard, audit, core, ops_guard, sec_guard};
+    use crate::{ai_guard, audit, core, ops_guard, pay, sec_guard};
 
     wit_bindgen::generate!({
         world: "thrue-gateway",
@@ -113,6 +114,25 @@ mod guest {
         }
         fn run_due(req: GenericInput) -> Result<Vec<u8>, String> {
             core::with_user(&Node, req.input.as_deref(), |h, i| ops_guard::schedule::run_due(h, i))
+        }
+        fn link_create(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| pay::link_create(h, i))
+        }
+        fn link_list(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| pay::link_list(h, i))
+        }
+        fn link_close(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| pay::link_close(h, i))
+        }
+        fn link_payments(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| pay::link_payments(h, i))
+        }
+        // public: the code is what the owner shares, and the chain decides what was paid
+        fn link_get(req: GenericInput) -> Result<Vec<u8>, String> {
+            pay::link_get(&Node, req.input.as_deref())
+        }
+        fn link_pay(req: GenericInput) -> Result<Vec<u8>, String> {
+            pay::link_pay(&Node, req.input.as_deref())
         }
         fn due_users(req: GenericInput) -> Result<Vec<u8>, String> {
             ops_guard::schedule::due_users(&Node, req.input.as_deref())

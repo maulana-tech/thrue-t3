@@ -5,6 +5,7 @@ import {
   GavelIcon,
   HistoryIcon,
   HouseIcon,
+  Link2Icon,
   MessageSquareLockIcon,
   MessagesSquareIcon,
   RadarIcon,
@@ -41,6 +42,7 @@ const GROUPS = [
     label: 'ops-guard',
     items: [
       { title: 'Payments', href: '/app/payments', icon: GavelIcon },
+      { title: 'Payment links', href: '/app/links', icon: Link2Icon },
       { title: 'Schedules', href: '/app/schedules', icon: CalendarClockIcon },
       { title: 'Policy', href: '/app/policy', icon: ScaleIcon },
     ],

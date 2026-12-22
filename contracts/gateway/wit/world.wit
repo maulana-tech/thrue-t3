@@ -34,6 +34,13 @@ interface contracts {
   schedule-delete: func(req: generic-input) -> result<list<u8>, string>;
   run-due:         func(req: generic-input) -> result<list<u8>, string>;
   due-users:       func(req: generic-input) -> result<list<u8>, string>;
+  // Payment links
+  link-create:     func(req: generic-input) -> result<list<u8>, string>;
+  link-list:       func(req: generic-input) -> result<list<u8>, string>;
+  link-close:      func(req: generic-input) -> result<list<u8>, string>;
+  link-payments:   func(req: generic-input) -> result<list<u8>, string>;
+  link-get:        func(req: generic-input) -> result<list<u8>, string>;
+  link-pay:        func(req: generic-input) -> result<list<u8>, string>;
   // Audit
   history:        func(req: generic-input) -> result<list<u8>, string>;
   stats:          func(req: generic-input) -> result<list<u8>, string>;

@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{json, Value};
 use thrue_gateway::core::{self, maps, Host};
-use thrue_gateway::{ai_guard, audit, ops_guard, sec_guard};
+use thrue_gateway::{ai_guard, audit, ops_guard, pay, sec_guard};
 
 type Call = fn(&Fake, Option<&[u8]>) -> Result<Vec<u8>, String>;
 type Post = Box<dyn Fn(&Value) -> Result<(u16, Vec<u8>), String>>;
@@ -665,4 +665,135 @@ fn a_conversation_hides_the_same_value_the_same_way_in_every_turn() {
     let long: Vec<Value> = (0..41).map(|i| json!({ "role": if i % 2 == 0 { "user" } else { "assistant" }, "content": "x" })).collect();
     assert!(bad(json!(long)).contains("invalid_input"));
     assert!(bad(json!([{ "role": "user", "content": "x".repeat(33 * 1024) }])).contains("too_large"));
+}
+
+const PAYER: &str = "0xfa880963d04b2415e069e09983008c2eaeb55611";
+const SHOP: &str = "0x97f4b6b34a8761ecdd7d7d7b90f08c58857eb51f";
+const TX: &str = "0xadbc460cb3df1a721233fc19657e72d5eeb184158d672951febd7741d74328a0";
+const BLOCK_TIME: u64 = 1_797_949_375;
+
+/// The chain, answering with a real Base Sepolia USDC transfer whose amount is `amount` (in token units).
+fn chain_with(amount: Option<u128>) -> Post {
+    Box::new(move |b| {
+        let result = match b["method"].as_str().unwrap() {
+            "eth_getTransactionReceipt" => {
+                let mut r: Value = serde_json::from_str(include_str!("fixtures/usdc-receipt.json")).unwrap();
+                if let Some(a) = amount {
+                    r["logs"][1]["data"] = json!(format!("0x{a:064x}"));
+                }
+                r
+            }
+            "eth_getBlockByNumber" => json!({ "timestamp": format!("0x{BLOCK_TIME:x}") }),
+            m => panic!("unexpected {m}"),
+        };
+        Ok((200, json!({ "jsonrpc": "2.0", "id": 1, "result": result }).to_string().into_bytes()))
+    })
+}
+
+#[test]
+fn a_payment_link_is_paid_only_when_the_chain_shows_the_transfer() {
+    let mut f = fake();
+    f.post = chain_with(Some(25_000_000)); // 25 USDC
+    f.now.set(BLOCK_TIME - 600);
+    let link = |v: Value| f.call(pay::link_create, v);
+    let made = link(json!({ "title": "Website design", "recipient": SHOP.to_uppercase().replace("0X", "0x"), "amount_minor": 2500 })).unwrap();
+    let code = made["link"]["code"].as_str().unwrap().to_string();
+    assert_eq!(code.len(), 10);
+    assert_eq!(made["link"]["recipient"], SHOP);
+    assert!(link(json!({ "title": "x", "recipient": SHOP, "amount_minor": 1, "code": code })).unwrap_err().contains("code_taken"));
+    assert!(link(json!({ "title": "x", "recipient": "0x12", "amount_minor": 1 })).unwrap_err().contains("invalid_input"));
+    assert!(link(json!({ "title": "x", "recipient": SHOP, "amount_minor": 1, "min_minor": 1 })).unwrap_err().contains("invalid_input"));
+    assert!(link(json!({ "title": "x", "recipient": SHOP, "min_minor": 9, "max_minor": 1 })).unwrap_err().contains("invalid_input"));
+    assert!(link(json!({ "title": " ", "recipient": SHOP, "amount_minor": 1 })).unwrap_err().contains("invalid_input"));
+    f.agent.set(true);
+    assert!(link(json!({ "title": "x", "recipient": SHOP, "amount_minor": 1 })).unwrap_err().contains("owner_only"));
+    f.agent.set(false);
+
+    // anyone sees what to pay, not who is paid or how much came in
+    f.now.set(BLOCK_TIME + 60);
+    f.user.set(0);
+    let seen = f.call(pay::link_get, json!({ "code": code })).unwrap();
+    assert_eq!(seen["link"]["state"], "open");
+    assert_eq!(seen["link"]["amount_minor"], 2500);
+    assert_eq!(seen["link"]["decimals"], 6);
+    assert!(seen["link"].get("paid_minor").is_none());
+    assert!(f.call(pay::link_get, json!({ "code": "nope-nope" })).unwrap_err().contains("not_found"));
+
+    let paid = f.call(pay::link_pay, json!({ "code": code, "tx": TX.to_uppercase().replace("0X", "0x") })).unwrap();
+    assert_eq!(paid["payment"]["status"], "paid", "{paid}");
+    assert_eq!(paid["payment"]["payer"], PAYER);
+    assert_eq!(paid["payment"]["amount_minor"], 2500);
+    assert_eq!(paid["payment"]["at"], BLOCK_TIME);
+    assert!(paid["explorer"].as_str().unwrap().ends_with(TX));
+    let sent = f.sent.borrow().iter().map(|s| s.0.clone()).collect::<Vec<_>>();
+    assert_eq!(sent, ["https://sepolia.base.org", "https://sepolia.base.org"], "the enclave asks the chain itself");
+    assert!(f.call(pay::link_pay, json!({ "code": code, "tx": TX })).unwrap_err().contains("tx_already_used"), "once");
+
+    f.user.set(1);
+    let list = f.call(pay::link_list, json!({})).unwrap();
+    assert_eq!((list["links"][0]["paid_count"].as_u64(), list["links"][0]["paid_minor"].as_u64()), (Some(1), Some(2500)));
+    let pays = f.call(pay::link_payments, json!({ "code": code })).unwrap();
+    assert_eq!(pays["payments"][0]["tx"], TX);
+    let history = f.call(audit::history, json!({})).unwrap();
+    assert!(history.to_string().contains("link_payment"), "{history}");
+    f.user.set(2);
+    assert!(f.call(pay::link_payments, json!({ "code": code })).unwrap_err().contains("not_found"), "only the owner sees payments");
+}
+
+#[test]
+fn a_transfer_outside_the_links_terms_is_recorded_but_not_counted() {
+    let outcome = |amount: Option<u128>, created: u64, setup: &dyn Fn(&Fake, &str)| {
+        let mut f = fake();
+        f.post = chain_with(amount);
+        f.now.set(created);
+        let made = f.call(pay::link_create, json!({ "title": "Order", "recipient": SHOP, "min_minor": 100, "max_minor": 5000 })).unwrap();
+        let code = made["link"]["code"].as_str().unwrap().to_string();
+        f.now.set(BLOCK_TIME + 60);
+        setup(&f, &code);
+        let r = f.call(pay::link_pay, json!({ "code": code, "tx": TX })).unwrap();
+        let list = f.call(pay::link_list, json!({})).unwrap();
+        (r["payment"]["reason"].as_str().unwrap_or("-").to_string(), list["links"][0]["paid_count"].as_u64().unwrap())
+    };
+    let none = |_: &Fake, _: &str| {};
+    assert_eq!(outcome(Some(1_000_000), BLOCK_TIME - 60, &none), ("-".into(), 1));
+    // the real transfer moved 0.001 USDC: below a cent
+    assert_eq!(outcome(None, BLOCK_TIME - 60, &none), ("wrong_amount".into(), 0));
+    assert_eq!(outcome(Some(90_000_000), BLOCK_TIME - 60, &none), ("wrong_amount".into(), 0));
+    assert_eq!(outcome(Some(1_000_000), BLOCK_TIME + 1, &none), ("before_link".into(), 0), "an older transfer to the same wallet is not this payment");
+    let close_first = |f: &Fake, code: &str| {
+        f.now.set(BLOCK_TIME - 1);
+        f.call(pay::link_close, json!({ "code": code })).unwrap();
+        f.now.set(BLOCK_TIME + 60);
+    };
+    assert_eq!(outcome(Some(1_000_000), BLOCK_TIME - 60, &close_first), ("closed".into(), 0));
+    let sanction = |f: &Fake, _: &str| {
+        f.put(maps::SANCTIONS, "current", format!(r#"{{"version":"ofac-2","addresses":["0xbad","{PAYER}"]}}"#).as_bytes()).unwrap();
+    };
+    assert_eq!(outcome(Some(1_000_000), BLOCK_TIME - 60, &sanction), ("sanctioned_payer".into(), 0));
+}
+
+#[test]
+fn a_transfer_the_chain_does_not_show_is_not_recorded() {
+    let mut f = fake();
+    f.now.set(BLOCK_TIME - 60);
+    let code =
+        f.call(pay::link_create, json!({ "title": "Order", "recipient": SHOP, "amount_minor": 10 })).unwrap()["link"]["code"].as_str().unwrap().to_string();
+    let pay_once = |f: &Fake| f.call(pay::link_pay, json!({ "code": code, "tx": TX })).unwrap()["code"].clone();
+    f.post = Box::new(|_| Ok((200, br#"{"jsonrpc":"2.0","id":1,"result":null}"#.to_vec())));
+    assert_eq!(pay_once(&f), "tx_not_found");
+    f.post = Box::new(|_| Err("egress denied: host not in allowlist".into()));
+    assert_eq!(pay_once(&f), "egress_not_granted");
+    // paid to someone else
+    let mut other = fake();
+    other.now.set(BLOCK_TIME - 60);
+    other.post = chain_with(Some(100_000));
+    let code2 = other.call(pay::link_create, json!({ "title": "Order", "recipient": PAYER, "amount_minor": 10 })).unwrap()["link"]["code"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(other.call(pay::link_pay, json!({ "code": code2, "tx": TX })).unwrap()["code"], "no_transfer_to_recipient");
+    // nothing was claimed, so the right report still works
+    f.post = chain_with(Some(100_000));
+    assert_eq!(f.call(pay::link_pay, json!({ "code": code, "tx": TX })).unwrap()["payment"]["status"], "paid");
+    assert!(f.call(pay::link_pay, json!({ "code": code, "tx": "0x12" })).unwrap_err().contains("invalid_input"));
 }

@@ -3,10 +3,13 @@ import { type Call, GatewayError, type RetryOptions, retryRateLimited, toGateway
 import {
   AGENT_FUNCTIONS,
   type AgentFunction,
+  CHAIN_FUNCTIONS,
+  CHAIN_HOST,
   contractName,
   type GatewayFunction,
   LLM_HOST,
   MODEL_FUNCTIONS,
+  PUBLIC_FUNCTIONS,
   tenantHex,
   USER_FUNCTIONS,
 } from './names.ts'
@@ -38,6 +41,7 @@ const rows = (grantee: string, tenantDid: string, functions: readonly string[], 
           scopes: [],
           // only the function that calls the model may reach the model
           ...(MODEL_FUNCTIONS.includes(fn) ? { allowed_hosts: [...new Set([LLM_HOST, ...hosts])] } : {}),
+          ...(CHAIN_FUNCTIONS.includes(fn) ? { allowed_hosts: [CHAIN_HOST] } : {}),
           ...(days ? { window: validity(days) } : {}),
         },
         [fn],
@@ -64,6 +68,13 @@ export function agentGrants(
   if (refused.length) throw new Error(`An agent cannot be given: ${refused.join(', ')}`)
   return rows(agentDid, tenantDid, functions, { days, hosts })
 }
+
+/**
+ * The operator's own server (the sponsor agent): models for its users' calls, and the public link functions, which
+ * read the chain. `hosts` are extra model hosts.
+ */
+export const sponsorGrants = (agentDid: string, tenantDid: string, { days = 89, hosts }: RowOptions = {}) =>
+  rows(agentDid, tenantDid, [...MODEL_FUNCTIONS, ...PUBLIC_FUNCTIONS], { days, hosts })
 
 /** `hosts` are the user's own model providers. T3N replaces a function's row, so hosts left out here are no longer allowed. */
 export async function allowGateway(session: Session, tenantDid: string, hosts?: readonly string[]): Promise<void> {
@@ -137,6 +148,17 @@ export async function revokeAgent(session: Session, tenantDid: string, agentDid:
   if (agentDid === session.did) throw new GatewayError('own_did', 'This is your own DID, not an agent')
   try {
     await session.client.removeMemberDelegationGrants([{ grantee: agentDid, contract_id: contractName(tenantDid) }])
+  } catch (e) {
+    throw toGatewayError(e)
+  }
+}
+
+/** Gives the operator's server its grants. Replaces what it had, like `allowAgent`. */
+export async function allowSponsor(session: Session, tenantDid: string, agentDid: string, options?: RowOptions): Promise<void> {
+  tenantHex(agentDid)
+  await revokeAgent(session, tenantDid, agentDid)
+  try {
+    await session.client.updateMemberDelegation(sponsorGrants(agentDid, tenantDid, options))
   } catch (e) {
     throw toGatewayError(e)
   }

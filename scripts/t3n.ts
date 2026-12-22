@@ -17,8 +17,9 @@ import { getPolicy, requestPayment, setPolicy } from '@thrue/ops-guard'
 import { scan } from '@thrue/sec-guard'
 import {
   allEvents,
-  allowAgent,
   allowGateway,
+  allowSponsor,
+  CHAIN_HOST,
   CONTRACT_TAIL,
   connect,
   gateway,
@@ -121,9 +122,9 @@ async function sponsor(did?: string, hosts?: string) {
     .split(',')
     .map(h => h.trim())
     .filter(Boolean)
-  await allowAgent(session, session.did, did, ['safe-llm-call', 'safe-chat'], { days: 89, hosts: extra })
+  await allowSponsor(session, session.did, did, { days: 89, hosts: extra })
   line(
-    `${did} may now act for the app's own users and reach ${[LLM_HOST, ...extra].join(', ')} until ${new Date(Date.now() + 89 * 86_400_000).toISOString().slice(0, 10)}`,
+    `${did} may now act for the app's own users and reach ${[LLM_HOST, ...extra, CHAIN_HOST].join(', ')} until ${new Date(Date.now() + 89 * 86_400_000).toISOString().slice(0, 10)}`,
   )
 }
 

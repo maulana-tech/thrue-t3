@@ -212,6 +212,48 @@ const HISTORY: AuditEntry[] = [
 const decided = (r: Receipt): Decided => ({ receipt: r, receipt_sha256: '5a'.repeat(32), anchored: false, audit_ref: 'sample' })
 
 const ANSWERS: Partial<Record<GatewayFunction, (input: Record<string, unknown>) => unknown>> = {
+  'link-list': () => ({
+    now: NOW,
+    links: [
+      {
+        code: 'design-inv-2041',
+        title: 'Website design, invoice INV-2041',
+        chain: 'base-sepolia',
+        currency: 'USDC',
+        recipient: '0x97f4b6b34a8761ecdd7d7d7b90f08c58857eb51f',
+        amount_minor: 250000,
+        created_at: NOW - 3 * DAY,
+        paid_count: 1,
+        paid_minor: 250000,
+      },
+      {
+        code: 'tips-5a1c',
+        title: 'Tips for the workshop',
+        chain: 'base-sepolia',
+        currency: 'USDC',
+        recipient: '0x97f4b6b34a8761ecdd7d7d7b90f08c58857eb51f',
+        min_minor: 100,
+        max_minor: 10000,
+        created_at: NOW - DAY,
+        paid_count: 0,
+        paid_minor: 0,
+      },
+    ],
+  }),
+  'link-payments': () => ({
+    next_cursor: null,
+    payments: [
+      {
+        tx: `0x${'ad'.repeat(32)}`,
+        payer: '0xfa880963d04b2415e069e09983008c2eaeb55611',
+        amount_minor: 250000,
+        status: 'paid',
+        at: NOW - 2 * DAY,
+        recorded_at: NOW - 2 * DAY,
+        screening_version: 'ofac-sample',
+      },
+    ],
+  }),
   'safe-llm-call': () => ANSWER,
   'safe-chat': () => ({
     ...ANSWER,
