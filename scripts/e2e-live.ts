@@ -22,6 +22,8 @@ const need = (name: string) => {
   if (!v) throw new Error(`${name} is not set`)
   return v
 }
+// a currency of its own per run: the contract keeps each day's totals, so a second run on the same day starts fresh
+const CUR = `T${Date.now().toString(36).toUpperCase().slice(-7)}`
 const step = (s: string) => process.stdout.write(`✔ ${s}\n`)
 
 const tenantDid = need('THRUE_TENANT_DID')
@@ -57,12 +59,12 @@ const agentDid = process.env.AGENT_DID?.trim()
 const base = (await getPolicy(call)).policy?.version ?? 0
 await setPolicy(call, base, {
   allowlist: ['0xe2e-vendor', '0xe2e-small'],
-  limits: { USD: { approve_above: 10_000, deny_above: 100_000, daily_max: 1_000_000 } },
-  counterparty_limits: [{ counterparty: '0xE2E-small', currency: 'USD', max_per_payment: 2_000 }],
-  agent_limits: agentDid ? [{ agent: agentDid, currency: 'USD', max_per_payment: 5_000, daily_max: 8_000 }] : [],
+  limits: { [CUR]: { approve_above: 10_000, deny_above: 100_000, daily_max: 1_000_000 } },
+  counterparty_limits: [{ counterparty: '0xE2E-small', currency: CUR, max_per_payment: 2_000 }],
+  agent_limits: agentDid ? [{ agent: agentDid, currency: CUR, max_per_payment: 5_000, daily_max: 8_000 }] : [],
 })
 const pay = async (to: string, amount: number, purpose: 'vendor' | 'agent' = 'vendor', c = call) =>
-  (await requestPayment(c, { request_id: newRequestId(), purpose, currency: 'USD', lines: [{ counterparty: to, amount_minor: amount }] }))
+  (await requestPayment(c, { request_id: newRequestId(), purpose, currency: CUR, lines: [{ counterparty: to, amount_minor: amount }] }))
     .receipt
 const verdict = (r: Receipt) => `${r.decision}/${r.reason}`
 assert.equal(verdict(await pay('0xe2e-small', 2_001)), 'denied/above_counterparty_limit')
@@ -83,7 +85,7 @@ await setSchedule(call, {
   id,
   name: 'e2e hosting',
   purpose: 'vendor',
-  currency: 'USD',
+  currency: CUR,
   lines: [{ counterparty: '0xe2e-vendor', amount_minor: 4_900 }],
   every: 'monthly',
   start_at: now - 60,
