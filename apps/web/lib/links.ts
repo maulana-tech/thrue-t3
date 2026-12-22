@@ -15,17 +15,28 @@ export type Link = {
   closed_at?: number
   paid_count: number
   paid_minor: number
+  invoice?: Invoice
+}
+
+export type InvoiceItem = { description: string; quantity: number; unit_minor: number }
+export type Invoice = {
+  number: string
+  issuer: string
+  bill_to: string
+  items: InvoiceItem[]
+  due_at?: number
+  notes?: string
 }
 
 /** What a payer sees. */
 export type PublicLink = Pick<
   Link,
-  'code' | 'title' | 'memo' | 'chain' | 'currency' | 'recipient' | 'amount_minor' | 'min_minor' | 'max_minor' | 'expires_at'
+  'code' | 'title' | 'memo' | 'chain' | 'currency' | 'recipient' | 'amount_minor' | 'min_minor' | 'max_minor' | 'expires_at' | 'invoice'
 > & {
   token: string
   decimals: number
   explorer: string
-  state: 'open' | 'closed' | 'expired'
+  state: 'open' | 'closed' | 'expired' | 'paid'
 }
 
 export type LinkPayment = {
@@ -33,7 +44,7 @@ export type LinkPayment = {
   payer: string
   amount_minor: number
   status: 'paid' | 'outside_terms'
-  reason?: 'sanctioned_payer' | 'before_link' | 'closed' | 'expired' | 'wrong_amount'
+  reason?: 'sanctioned_payer' | 'before_link' | 'closed' | 'expired' | 'wrong_amount' | 'already_paid'
   at: number
   recorded_at: number
   screening_version?: string
@@ -50,6 +61,7 @@ export type NewLink = {
   min_minor?: number
   max_minor?: number
   expires_at?: number
+  invoice?: Invoice
 }
 
 export const createLink = (call: Call, input: NewLink) => call<{ link: Link }>('link-create', input)
@@ -64,7 +76,22 @@ export const REASONS: Record<NonNullable<LinkPayment['reason']>, string> = {
   closed: 'Sent after the link was closed',
   expired: 'Sent after the link expired',
   wrong_amount: 'The amount does not match the link',
+  already_paid: 'The invoice was already paid',
 }
+
+/** The invoice's total, as the enclave computes it. */
+export const totalOf = (items: readonly InvoiceItem[]) => items.reduce((n, i) => n + i.quantity * i.unit_minor, 0)
+
+/** What the owner sees: an invoice is paid, overdue or void; a link open, closed or expired. */
+export function stateOf(l: Link, now: number): 'open' | 'paid' | 'overdue' | 'closed' | 'expired' {
+  if (l.invoice && l.paid_count > 0) return 'paid'
+  if (l.closed_at) return 'closed'
+  if (l.expires_at && l.expires_at <= now) return 'expired'
+  if (l.invoice?.due_at && l.invoice.due_at <= now) return 'overdue'
+  return 'open'
+}
+
+export const day = (t: number) => new Date(t * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 
 /** "12.50" → 1250. Null when it is not an amount. */
 export function parseAmount(text: string): number | null {

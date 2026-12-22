@@ -5,7 +5,8 @@ import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { TextInput } from '@/components/form'
 import { Banner, Wordmark } from '@/components/pieces'
 import { Button } from '@/components/ui/button'
-import { amountText, type LinkPayment, money, type PayResult, type PublicLink, parseAmount, REASONS, short } from '@/lib/links'
+import { amountText, day, type LinkPayment, money, type PayResult, type PublicLink, parseAmount, REASONS, short } from '@/lib/links'
+import { cn } from '@/lib/utils'
 import { browserWallet, isTx, sendUsdc, untilOnChain } from '@/lib/wallet'
 
 const CODES: Record<string, string> = {
@@ -97,7 +98,7 @@ export function Pay({ code }: { code: string }) {
       <Link href="/" className="mb-8">
         <Wordmark />
       </Link>
-      <div className="w-full max-w-md rounded-2xl border bg-card p-6 shadow-sm sm:p-8">
+      <div className={cn('w-full rounded-2xl border bg-card p-6 shadow-sm sm:p-8', link?.invoice ? 'max-w-xl' : 'max-w-md')}>
         {missing ? (
           <p className="text-sm text-muted-foreground">{missing}</p>
         ) : !link ? (
@@ -108,11 +109,15 @@ export function Pay({ code }: { code: string }) {
           <Done link={link} payment={step.payment} explorer={step.explorer} />
         ) : (
           <div className="grid gap-6">
-            <div>
-              <p className="font-mono text-[11px] tracking-wider text-muted-foreground uppercase">Payment request</p>
-              <h1 className="mt-2 text-xl font-medium tracking-tight">{link.title}</h1>
-              {link.memo && <p className="mt-2 text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">{link.memo}</p>}
-            </div>
+            {link.invoice ? (
+              <InvoiceView link={link} />
+            ) : (
+              <div>
+                <p className="font-mono text-[11px] tracking-wider text-muted-foreground uppercase">Payment request</p>
+                <h1 className="mt-2 text-xl font-medium tracking-tight">{link.title}</h1>
+                {link.memo && <p className="mt-2 text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">{link.memo}</p>}
+              </div>
+            )}
             <div className="rounded-xl bg-muted/60 p-4">
               {link.amount_minor ? (
                 <p className="text-3xl font-medium tracking-tight">{money(link.amount_minor, link.currency)}</p>
@@ -151,8 +156,10 @@ export function Pay({ code }: { code: string }) {
               </dl>
             </div>
 
-            {link.state !== 'open' ? (
-              <Banner tone="warn">This link is {link.state}. Do not pay with it.</Banner>
+            {link.state === 'paid' ? (
+              <Banner tone="ok">This invoice is paid. Do not pay it again.</Banner>
+            ) : link.state !== 'open' ? (
+              <Banner tone="warn">{link.invoice ? 'This invoice was voided' : `This link is ${link.state}`}. Do not pay with it.</Banner>
             ) : step.at === 'chain' ? (
               <p className="flex items-center gap-2 text-sm">
                 <Loader2Icon className="size-4 animate-spin" />
@@ -224,6 +231,59 @@ function Done({ link, payment, explorer }: { link: PublicLink; payment: LinkPaym
       >
         {short(payment.tx)} <ExternalLinkIcon className="size-3.5" />
       </a>
+    </div>
+  )
+}
+
+function InvoiceView({ link }: { link: PublicLink }) {
+  const inv = link.invoice
+  if (!inv) return null
+  return (
+    <div className="grid gap-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="font-mono text-[11px] tracking-wider text-muted-foreground uppercase">Invoice</p>
+          <h1 className="mt-1 font-mono text-lg font-medium">{inv.number}</h1>
+        </div>
+        {inv.due_at && (
+          <p className="text-right text-xs text-muted-foreground">
+            Due
+            <span className="block text-sm text-foreground">{day(inv.due_at)}</span>
+          </p>
+        )}
+      </div>
+      <dl className="grid gap-4 text-sm sm:grid-cols-2">
+        <div>
+          <dt className="text-xs text-muted-foreground">From</dt>
+          <dd className="whitespace-pre-wrap">{inv.issuer}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted-foreground">Bill to</dt>
+          <dd className="whitespace-pre-wrap">{inv.bill_to}</dd>
+        </div>
+      </dl>
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="border-b text-left text-xs text-muted-foreground">
+            <th className="py-2 font-normal">Item</th>
+            <th className="py-2 text-right font-normal">Qty</th>
+            <th className="py-2 text-right font-normal">Price</th>
+            <th className="py-2 text-right font-normal">Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          {inv.items.map((it, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the items are fixed and never reordered
+            <tr key={i} className="border-b last:border-0">
+              <td className="py-2 pr-2">{it.description}</td>
+              <td className="py-2 text-right tabular-nums">{it.quantity}</td>
+              <td className="py-2 text-right tabular-nums">{money(it.unit_minor, '')}</td>
+              <td className="py-2 text-right tabular-nums">{money(it.quantity * it.unit_minor, '')}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {inv.notes && <p className="text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground">{inv.notes}</p>}
     </div>
   )
 }

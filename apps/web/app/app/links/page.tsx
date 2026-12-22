@@ -1,43 +1,20 @@
 'use client'
-import { CheckIcon, CopyIcon, ExternalLinkIcon, LinkIcon, PlusIcon, XIcon } from 'lucide-react'
+import { ExternalLinkIcon, LinkIcon, PlusIcon, XIcon } from 'lucide-react'
 import { type FormEvent, useCallback, useState } from 'react'
 import { Field, Options, Submit, TextArea, TextInput, useAction, useLoad } from '@/components/form'
+import { Copy, connectedAddress, Payments, urlOf } from '@/components/link-parts'
 import { Banner, Card, Empty, PageHeader, Stat } from '@/components/pieces'
 import { useSession } from '@/components/session'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  amountText,
-  closeLink,
-  createLink,
-  type Link,
-  type LinkPayment,
-  linkPayments,
-  listLinks,
-  money,
-  type NewLink,
-  parseAmount,
-  REASONS,
-  short,
-} from '@/lib/links'
+import { amountText, closeLink, createLink, type Link, listLinks, money, type NewLink, parseAmount, short, stateOf } from '@/lib/links'
 import { cn } from '@/lib/utils'
 
 type Kind = 'fixed' | 'range'
 const KINDS: { value: Kind; title: string; body: string }[] = [
-  { value: 'fixed', title: 'Fixed amount', body: 'An invoice or a product' },
+  { value: 'fixed', title: 'Fixed amount', body: 'A product or a service' },
   { value: 'range', title: 'Payer chooses', body: 'A tip, donation or deposit, within limits' },
 ]
-const EXPLORER = 'https://sepolia.basescan.org'
-
-const stateOf = (l: Link, now: number) => (l.closed_at ? 'closed' : l.expires_at && l.expires_at <= now ? 'expired' : 'open')
-const urlOf = (code: string) => (typeof window === 'undefined' ? `/l/${code}` : `${location.origin}/l/${code}`)
-
-async function connectedAddress(): Promise<string | null> {
-  const eth = (window as unknown as { ethereum?: { request: (a: { method: string }) => Promise<unknown> } }).ethereum
-  if (!eth) return null
-  const [a] = (await eth.request({ method: 'eth_requestAccounts' })) as string[]
-  return a ?? null
-}
 
 function NewLinkForm({ onDone }: { onDone: (l: Link) => void }) {
   const { call, preview } = useSession()
@@ -90,7 +67,7 @@ function NewLinkForm({ onDone }: { onDone: (l: Link) => void }) {
             maxLength={120}
             value={title}
             onChange={e => setTitle(e.target.value)}
-            placeholder="Website design, invoice INV-2041"
+            placeholder="Website design, workshop ticket"
           />
         </Field>
         <Options label="Amount" value={kind} options={KINDS} onChange={setKind} disabled={preview} />
@@ -157,56 +134,6 @@ function NewLinkForm({ onDone }: { onDone: (l: Link) => void }) {
   )
 }
 
-function Copy({ text, label = 'Copy link' }: { text: string; label?: string }) {
-  const [done, setDone] = useState(false)
-  return (
-    <Button
-      variant="outline"
-      size="sm"
-      onClick={async () => {
-        await navigator.clipboard.writeText(text)
-        setDone(true)
-        setTimeout(() => setDone(false), 1500)
-      }}
-    >
-      {done ? <CheckIcon /> : <CopyIcon />}
-      {done ? 'Copied' : label}
-    </Button>
-  )
-}
-
-function Payments({ code }: { code: string }) {
-  const { call } = useSession()
-  const load = useCallback(() => linkPayments(call, code), [call, code])
-  const { data, error } = useLoad(load)
-  if (error) return <p className="text-xs text-destructive">{error}</p>
-  if (!data) return <p className="text-xs text-muted-foreground">Loading payments…</p>
-  if (!data.payments.length) return <p className="text-xs text-muted-foreground">No payments yet.</p>
-  return (
-    <ul className="divide-y rounded-lg border">
-      {data.payments.map((p: LinkPayment) => (
-        <li key={p.tx} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2.5 text-xs">
-          <Badge tone={p.status === 'paid' ? 'ok' : 'warn'}>{p.status === 'paid' ? 'Paid' : 'Outside terms'}</Badge>
-          <span className="font-medium">{money(p.amount_minor, 'USDC')}</span>
-          <span className="font-mono text-muted-foreground" title={p.payer}>
-            from {short(p.payer)}
-          </span>
-          {p.reason && <span className="text-muted-foreground">{REASONS[p.reason]}</span>}
-          <a
-            href={`${EXPLORER}/tx/${p.tx}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="ml-auto inline-flex items-center gap-1 font-mono underline"
-          >
-            {short(p.tx)} <ExternalLinkIcon className="size-3" />
-          </a>
-          <span className="w-full text-muted-foreground sm:w-auto">{new Date(p.at * 1000).toLocaleString()}</span>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
 function LinkRow({ link, now, onClosed }: { link: Link; now: number; onClosed: () => void }) {
   const { call, preview } = useSession()
   const [open, setOpen] = useState(false)
@@ -269,7 +196,8 @@ export default function LinksPage() {
   const load = useCallback(() => listLinks(call), [call])
   const { data, error, reload } = useLoad(load)
   const [made, setMade] = useState<Link | null>(null)
-  const links = data?.links ?? []
+  // invoices have their own page
+  const links = (data?.links ?? []).filter(l => !l.invoice)
   const now = data?.now ?? Math.floor(Date.now() / 1000)
   const received = links.reduce((n, l) => n + l.paid_minor, 0)
   return (

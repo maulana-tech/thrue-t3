@@ -9,6 +9,7 @@ import {
   MessageSquareLockIcon,
   MessagesSquareIcon,
   RadarIcon,
+  ReceiptIcon,
   ScaleIcon,
   UsersIcon,
 } from 'lucide-react'
@@ -44,6 +45,7 @@ const GROUPS = [
     items: [
       { title: 'Payments', href: '/app/payments', icon: GavelIcon },
       { title: 'Payroll', href: '/app/payroll', icon: UsersIcon },
+      { title: 'Invoices', href: '/app/invoices', icon: ReceiptIcon },
       { title: 'Payment links', href: '/app/links', icon: Link2Icon },
       { title: 'Schedules', href: '/app/schedules', icon: CalendarClockIcon },
       { title: 'Policy', href: '/app/policy', icon: ScaleIcon },

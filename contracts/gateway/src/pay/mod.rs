@@ -45,6 +45,73 @@ pub struct Link {
     pub closed_at: Option<u64>,
     pub paid_count: u32,
     pub paid_minor: u64,
+    /// Set for an invoice: the amount is its total, and it is paid once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invoice: Option<Invoice>,
+}
+
+pub const MAX_ITEMS: usize = 50;
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Invoice {
+    pub number: String,
+    /// Who sends it, as it should read on the invoice.
+    pub issuer: String,
+    pub bill_to: String,
+    pub items: Vec<Item>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub due_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Item {
+    pub description: String,
+    pub quantity: u32,
+    pub unit_minor: u64,
+}
+
+impl Invoice {
+    /// Checks the fields and gives the total, or why it is refused.
+    fn total(&self) -> Result<u64, String> {
+        text("number", &self.number, 40)?;
+        text("issuer", &self.issuer, 200)?;
+        text("bill_to", &self.bill_to, 300)?;
+        if let Some(n) = &self.notes {
+            text("notes", n, 1000)?;
+        }
+        if self.items.is_empty() || self.items.len() > MAX_ITEMS {
+            return Err(refuse("invalid_input", "an invoice has 1 to 50 items"));
+        }
+        let mut total: u64 = 0;
+        for item in &self.items {
+            text("item description", &item.description, 200)?;
+            if !(1..=10_000).contains(&item.quantity) || item.unit_minor == 0 {
+                return Err(refuse("invalid_input", "each item needs a quantity of 1 to 10000 and a price above 0"));
+            }
+            total = item
+                .unit_minor
+                .checked_mul(item.quantity.into())
+                .and_then(|line| total.checked_add(line))
+                .filter(|t| *t <= MAX_AMOUNT)
+                .ok_or_else(|| refuse("invalid_input", "the invoice total is above the limit"))?;
+        }
+        Ok(total)
+    }
+
+    fn trimmed(mut self) -> Self {
+        self.number = self.number.trim().into();
+        self.issuer = self.issuer.trim().into();
+        self.bill_to = self.bill_to.trim().into();
+        self.notes = self.notes.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
+        for item in &mut self.items {
+            item.description = item.description.trim().into();
+        }
+        self
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -95,6 +162,8 @@ struct CreateInput {
     max_minor: Option<u64>,
     #[serde(default)]
     expires_at: Option<u64>,
+    #[serde(default)]
+    invoice: Option<Invoice>,
 }
 
 pub fn link_create(h: &impl Host, input: Option<&[u8]>) -> Reply {
@@ -109,7 +178,16 @@ pub fn link_create(h: &impl Host, input: Option<&[u8]>) -> Reply {
         return Err(refuse("invalid_input", "recipient must be a 0x address"));
     }
     let amount_ok = |a: u64| (1..=MAX_AMOUNT).contains(&a);
-    match (req.amount_minor, req.min_minor, req.max_minor) {
+    let total = req.invoice.as_ref().map(Invoice::total).transpose()?;
+    if total.is_some() && (req.amount_minor.is_some() || req.min_minor.is_some() || req.max_minor.is_some()) {
+        return Err(refuse("invalid_input", "an invoice's amount is the total of its items; give no amount"));
+    }
+    if let (Some(inv), Some(due)) = (&req.invoice, req.invoice.as_ref().and_then(|i| i.due_at)) {
+        if due <= h.now() {
+            return Err(refuse("invalid_input", &format!("invoice {} is due in the past", inv.number.trim())));
+        }
+    }
+    match (total.or(req.amount_minor), req.min_minor, req.max_minor) {
         (Some(a), None, None) if amount_ok(a) => {}
         (None, min, max) if min.is_none_or(amount_ok) && max.is_none_or(amount_ok) && min.unwrap_or(1) <= max.unwrap_or(MAX_AMOUNT) => {}
         _ => return Err(refuse("invalid_input", "give a fixed amount_minor, or min_minor and max_minor with min ≤ max")),
@@ -144,7 +222,7 @@ pub fn link_create(h: &impl Host, input: Option<&[u8]>) -> Reply {
         chain: chain.id.into(),
         currency: chain.symbol.into(),
         recipient: req.recipient.to_ascii_lowercase(),
-        amount_minor: req.amount_minor,
+        amount_minor: total.or(req.amount_minor),
         min_minor: req.min_minor,
         max_minor: req.max_minor,
         expires_at: req.expires_at,
@@ -152,6 +230,7 @@ pub fn link_create(h: &impl Host, input: Option<&[u8]>) -> Reply {
         closed_at: None,
         paid_count: 0,
         paid_minor: 0,
+        invoice: req.invoice.map(Invoice::trimmed),
     };
     write(h, maps::LINKS, &link_key(&c.subject, &code), &link)?;
     write(h, maps::LINK_CODES, &code, &c.subject)?;
@@ -223,7 +302,9 @@ fn by_code(h: &impl Host, code: &str) -> Result<(String, Link), String> {
 }
 
 fn state(h: &impl Host, link: &Link) -> &'static str {
-    if link.closed_at.is_some() {
+    if link.invoice.is_some() && link.paid_count > 0 {
+        "paid"
+    } else if link.closed_at.is_some() {
         "closed"
     } else if link.expires_at.is_some_and(|e| e <= h.now()) {
         "expired"
@@ -250,6 +331,7 @@ fn public(h: &impl Host, link: &Link) -> Value {
         "max_minor": link.max_minor,
         "expires_at": link.expires_at,
         "state": state(h, link),
+        "invoice": link.invoice,
     })
 }
 
@@ -291,6 +373,8 @@ pub fn link_pay(h: &impl Host, input: Option<&[u8]>) -> Reply {
         Some("sanctioned_payer")
     } else if transfer.block_time < link.created_at {
         Some("before_link")
+    } else if link.invoice.is_some() && link.paid_count > 0 {
+        Some("already_paid")
     } else if link.closed_at.is_some_and(|t| transfer.block_time > t) {
         Some("closed")
     } else if link.expires_at.is_some_and(|t| transfer.block_time > t) {

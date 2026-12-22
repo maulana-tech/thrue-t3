@@ -888,3 +888,48 @@ fn saved_words_are_hidden_in_every_ask_and_chat_and_only_the_person_reads_them()
     f.user.set(2);
     assert_eq!(f.call(ai_guard::terms_get, json!({})).unwrap()["terms"], json!([]));
 }
+
+#[test]
+fn an_invoice_is_its_items_total_and_is_paid_once() {
+    let mut f = fake();
+    f.post = chain_with(Some(25_000_000)); // 25 USDC
+    f.now.set(BLOCK_TIME - 600);
+    let invoice = |items: Value| {
+        json!({ "title": "Invoice INV-7", "recipient": SHOP, "invoice": {
+            "number": " INV-7 ", "issuer": "Studio Rina", "bill_to": "PT Contoh Maju", "items": items,
+            "due_at": BLOCK_TIME + 86_400, "notes": "Thank you" } })
+    };
+    let made = f
+        .call(
+            pay::link_create,
+            invoice(json!([{ "description": "Design", "quantity": 2, "unit_minor": 1000 }, { "description": "Hosting", "quantity": 1, "unit_minor": 500 }])),
+        )
+        .unwrap();
+    assert_eq!(made["link"]["amount_minor"], 2500, "the total of its items");
+    assert_eq!(made["link"]["invoice"]["number"], "INV-7");
+    let code = made["link"]["code"].as_str().unwrap().to_string();
+
+    let refused = |v: Value| f.call(pay::link_create, v).unwrap_err();
+    assert!(refused(invoice(json!([]))).contains("invalid_input"));
+    assert!(refused(invoice(json!([{ "description": "x", "quantity": 0, "unit_minor": 1 }]))).contains("invalid_input"));
+    assert!(refused(invoice(json!([{ "description": "x", "quantity": 10000, "unit_minor": u64::MAX / 2 }]))).contains("invalid_input"), "no overflow");
+    let mut with_amount = invoice(json!([{ "description": "x", "quantity": 1, "unit_minor": 1 }]));
+    with_amount["amount_minor"] = json!(1);
+    assert!(refused(with_amount).contains("invalid_input"), "the items decide the amount");
+    let mut late = invoice(json!([{ "description": "x", "quantity": 1, "unit_minor": 1 }]));
+    late["invoice"]["due_at"] = json!(1);
+    assert!(refused(late).contains("invalid_input"));
+
+    f.now.set(BLOCK_TIME + 60);
+    f.user.set(0);
+    let seen = f.call(pay::link_get, json!({ "code": code })).unwrap();
+    assert_eq!(seen["link"]["invoice"]["items"][1]["description"], "Hosting");
+    assert_eq!(seen["link"]["state"], "open");
+    assert_eq!(f.call(pay::link_pay, json!({ "code": code, "tx": TX })).unwrap()["payment"]["status"], "paid");
+    assert_eq!(f.call(pay::link_get, json!({ "code": code })).unwrap()["link"]["state"], "paid");
+    // a second transfer is recorded, so the owner sees it and can refund, but it pays nothing
+    let again = f.call(pay::link_pay, json!({ "code": code, "tx": format!("{}1", &TX[..TX.len() - 1]) })).unwrap();
+    assert_eq!((again["payment"]["status"].as_str(), again["payment"]["reason"].as_str()), (Some("outside_terms"), Some("already_paid")));
+    f.user.set(1);
+    assert_eq!(f.call(pay::link_list, json!({})).unwrap()["links"][0]["paid_count"], 1);
+}
