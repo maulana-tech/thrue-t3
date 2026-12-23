@@ -241,7 +241,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
           code === 4001
             ? 'You declined the request in your wallet.'
             : code === 'insufficient_credit' && !trial
-              ? 'This wallet has no T3N test credits yet. Claim them first (link below), or try it without a T3N wallet.'
+              ? 'This wallet has no T3N test credits yet. Claim them with the link above, or try it without a T3N wallet below.'
               : errorText(e),
         )
       } finally {
