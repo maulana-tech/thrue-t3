@@ -17,7 +17,8 @@ const CODES: Record<string, string> = {
   paused: 'Payments are paused in the policy.',
   screening_unavailable: 'No sanctions list is loaded, so every payment is denied.',
   currency_not_allowed: 'The policy has no limit for this currency.',
-  sanctioned: 'The counterparty is on the sanctions list.',
+  sanctioned:
+    'The counterparty is on the sanctions list. The testnet list includes 0x1111…1111, the first wallet in the sample, so you can see a refusal.',
   counterparty_not_allowed: 'The counterparty is not on the allowlist.',
   unverified_counterparty: 'The policy pays only wallets their holder proved, and this one is not proven.',
   above_limit: 'The amount is above the maximum for one payment.',

@@ -4,7 +4,17 @@ export type Count = { type: string; count: number }
 
 export type AuditEntry = {
   audit_ref: string
-  action: 'safe_llm_call' | 'safe_chat' | 'scan' | 'guard_action' | 'resolve_action' | 'link_payment' | 'payout' | 'id_proof'
+  action:
+    | 'safe_llm_call'
+    | 'safe_chat'
+    | 'scan'
+    | 'guard_action'
+    | 'resolve_action'
+    | 'link_payment'
+    | 'payout'
+    | 'id_proof'
+    | 'schedule_set'
+    | 'schedule_delete'
   at: number
   outcome: string
   agent?: string
@@ -13,6 +23,8 @@ export type AuditEntry = {
   model?: string
   model_tokens?: number
   policy_version?: number
+  /** On a payment decision: vendor, invoice, payroll or agent. */
+  purpose?: string
   counts: Count[]
   rules_version: string
 }

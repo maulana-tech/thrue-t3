@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Confirm } from '@/components/ui/confirm'
 import { Dialog } from '@/components/ui/dialog'
 import { toast } from '@/components/ui/toast'
-import { closeLink, createLink, day, type Link, listLinks, money, parseAmount, short, stateOf, totalOf } from '@/lib/links'
+import { closeLink, createLink, day, type Link, listLinks, money, parseAmount, short, stateOf, totalOf, withMade } from '@/lib/links'
 import { cn } from '@/lib/utils'
 
 type Row = { id: number; description: string; quantity: string; price: string }
@@ -293,7 +293,7 @@ export default function InvoicesPage() {
   const [made, setMade] = useState<Link | null>(null)
   const [creating, setCreating] = useState(false)
   const [filter, setFilter] = useState<Filter>('all')
-  const invoices = (data?.links ?? []).filter(l => l.invoice)
+  const invoices = withMade(data?.links ?? [], made).filter(l => l.invoice)
   const now = data?.now ?? Math.floor(Date.now() / 1000)
   const states = invoices.map(l => stateOf(l, now))
   const sum = (pick: (s: ReturnType<typeof stateOf>) => boolean) =>

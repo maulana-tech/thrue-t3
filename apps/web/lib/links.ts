@@ -65,6 +65,9 @@ export type NewLink = {
 }
 
 export const createLink = (call: Call, input: NewLink) => call<{ link: Link }>('link-create', input)
+/** The list with a link just made at the top: a list read straight after the write can come back without it. */
+export const withMade = (links: Link[], made: Link | null) => (made && !links.some(l => l.code === made.code) ? [made, ...links] : links)
+
 export const listLinks = (call: Call) => call<{ links: Link[]; now: number }>('link-list', {})
 export const closeLink = (call: Call, code: string) => call<{ link: Link }>('link-close', { code })
 export const linkPayments = (call: Call, code: string, cursor?: string) =>

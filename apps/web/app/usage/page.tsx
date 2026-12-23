@@ -28,6 +28,12 @@ const ACTIONS: Record<string, string> = {
   scan: 'Scanned code',
   guard_action: 'Payment requests',
   resolve_action: 'Approval decisions',
+  safe_chat: 'Chats with a model',
+  link_payment: 'Payment links paid',
+  payout: 'Payroll lines paid',
+  id_proof: 'Identity proofs',
+  schedule_set: 'Schedules saved',
+  schedule_delete: 'Schedules deleted',
 }
 
 export default async function UsagePage() {

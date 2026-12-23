@@ -32,6 +32,9 @@ pub(crate) struct AuditEntry {
     pub(crate) model_tokens: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub(crate) policy_version: Option<u32>,
+    /// What a payment decision was for (vendor, invoice, payroll, agent), so payroll can be told from one payment.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub(crate) purpose: Option<String>,
     /// Redacted values or scan findings, by type.
     #[serde(default)]
     pub(crate) counts: Vec<Count>,

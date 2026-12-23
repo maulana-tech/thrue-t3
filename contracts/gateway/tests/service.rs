@@ -812,6 +812,10 @@ fn a_cleared_payroll_line_is_paid_only_when_the_chain_shows_it() {
     };
     let r = batch("payroll-2026-12", json!([{ "counterparty": SHOP, "amount_minor": 2500 }, { "counterparty": PAYER, "amount_minor": 100 }]));
     assert_eq!(r["decision"], "allowed", "{r}");
+    // the history tells a payroll run from a single payment
+    let history = f.call(audit::history, json!({})).unwrap();
+    let decision = history["entries"].as_array().unwrap().iter().find(|e| e["action"] == "guard_action").unwrap().clone();
+    assert_eq!(decision["purpose"], "payroll", "{history}");
     f.now.set(BLOCK_TIME + 60);
     let confirm = |line: usize| f.call(pay::payout_confirm, json!({ "request_id": "payroll-2026-12", "line": line, "tx": TX }));
     let paid = confirm(0).unwrap();

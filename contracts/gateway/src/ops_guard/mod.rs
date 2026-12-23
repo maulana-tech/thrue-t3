@@ -171,6 +171,7 @@ fn record_decision(h: &impl Host, c: &Caller, action: &str, r: &Receipt) -> Resu
     let mut audit = entry(h, c, action);
     audit.outcome = r.decision.name().into();
     audit.policy_version = Some(r.policy_version);
+    audit.purpose = serde_json::to_value(r.purpose).ok().and_then(|v| v.as_str().map(String::from));
     record(h, c, &r.request_id, audit)
 }
 
