@@ -28,7 +28,7 @@ export function RouteDiagram() {
     <figure className={styles.architecture}>
       <div className={styles.architectureBar}>
         <span>The way of one question</span>
-        <span className={styles.testnet}>Testnet design, not live yet</span>
+        <span className={styles.testnet}>Running on the T3N testnet</span>
       </div>
       <div className={styles.route}>
         <Node icon={<Globe size={22} aria-hidden="true" />} name="Your browser">

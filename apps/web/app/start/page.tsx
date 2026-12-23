@@ -69,7 +69,6 @@ const HELP = [
     'No browser wallet found',
     'Install a wallet extension such as MetaMask, then reload the page. Phone browsers without a built-in wallet do not work.',
   ],
-  ['The gateway is not deployed yet', 'We have not put the contract on the testnet yet. You can still look around with sample data.'],
 ] as const
 
 export default function StartPage() {
