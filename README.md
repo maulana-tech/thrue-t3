@@ -2,7 +2,7 @@
 
 Send finance text or code to an LLM without sending the sensitive parts. Thrue-Term is a gateway that runs inside a [Terminal 3](https://www.terminal3.io) confidential enclave (Intel TDX), so the rules are enforced by the contract and not by a prompt or by client code.
 
-> **Status: prototype.** Built and tested locally. The contract is not deployed to the T3N testnet yet. Do not use real customer data.
+> **Status: prototype on testnet.** The contract runs on the T3N testnet (`thrue-gateway` 0.9.1, deployment 1379) and the app is live at **<https://thrue-seven.vercel.app>**. Do not use real customer data.
 
 | Guard         | What it does                                                                                                       |
 | ------------- | ------------------------------------------------------------------------------------------------------------------ |
@@ -13,6 +13,8 @@ Send finance text or code to an LLM without sending the sensitive parts. Thrue-T
 ai-guard uses Featherless by default. Users can also bring their own provider (endpoint URL, API key and model name) if it speaks OpenAI's chat format. Their key is sent encrypted with each call and is not stored.
 
 All three write to one history that holds types and counts, never your text.
+
+Around the guards, the app also has chat and quick tasks, sealed documents (PDF, Word and text, read in the browser; only the text is kept), hidden words, payments and payroll, scheduled payments, invoices and payment links, identity with wallet proofs, and agents you allow to act for you.
 
 ## Limits
 
@@ -31,7 +33,7 @@ corepack pnpm@10 install
 corepack pnpm@10 dev
 ```
 
-Open <http://localhost:3000>, choose **Open the app**, then **Look around with sample data**. No wallet or key is needed. `/start` explains how to get test credits for a real account.
+Open <http://localhost:3000>, choose **Open the app**, then **Look around with sample data**. No wallet or key is needed. The docs at `/docs` explain every page and flow; `/docs/own-wallet` explains how to get test credits for a real account.
 
 ## Work on it
 
@@ -62,5 +64,30 @@ corepack pnpm@10 t3n smoke
 ```
 
 `corepack pnpm@10 t3n stats` refreshes the figures on `/usage`. They are published with the next web build.
+
+## Deploy the web app to Vercel
+
+The project is `thrue` on Vercel, linked from the repository root, with Root Directory `apps/web`, files outside it included, and Node 24. Production: <https://thrue-seven.vercel.app>.
+
+```sh
+npx vercel@69.8.0 login
+npx vercel@69.8.0 link --project thrue   # once; writes .vercel/, which git ignores
+npx vercel@69.8.0 deploy                 # a preview
+npx vercel@69.8.0 deploy --prod          # production
+```
+
+Deploy from the repository root, so the workspace packages are uploaded too. `.vercelignore` keeps every `.env` file, `my-t3n-app/` and build folders out of the upload; Vercel does not read `.gitignore`.
+
+Set these for Production and Preview (`vercel env add <name> <environment> --sensitive`, with the value piped in so it never shows):
+
+| Variable                   | Value                                                                |
+| -------------------------- | -------------------------------------------------------------------- |
+| `THRUE_TENANT_DID`         | The tenant that runs the contract                                    |
+| `THRUE_SPONSOR_API_KEY`    | The sponsor agent's API key (secret)                                 |
+| `THRUE_SESSION_SECRET`     | `openssl rand -hex 32` (secret). Changing it signs everyone in again |
+| `NEXT_PUBLIC_PRIVY_APP_ID` | Optional: e-mail, Google and passkey sign-in. Read at build time     |
+| `UPSTASH_REDIS_REST_*`     | Optional: one rate limit across all server instances                 |
+
+The sponsor agent pays for every sponsored call, and the node refuses a call when it has less than about 10,000 credits. Fund it from the tenant before it runs out. See [docs/deploy.md](docs/deploy.md) for the sponsor grant, the Cloudflare runner and the rest.
 
 Built with Rust, WebAssembly and TypeScript.

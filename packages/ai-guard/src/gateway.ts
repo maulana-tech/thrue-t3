@@ -5,7 +5,7 @@
 import type { Count } from '@thrue/t3n/audit'
 import { type Call, newRequestId } from '@thrue/t3n/call'
 
-export type Preset = 'invoice' | 'payroll' | 'code-review'
+export type Preset = 'invoice' | 'payroll' | 'code-review' | 'general'
 
 /** Any provider with OpenAI's chat format. The key goes to the enclave with each call and is stored nowhere. */
 export type OwnProvider = { baseUrl: string; apiKey: string; model: string }
@@ -63,3 +63,51 @@ export function ask(call: Call, { requestId = newRequestId(), redactTerms = [], 
     ...(provider ? { provider: { base_url: provider.baseUrl, api_key: provider.apiKey, model: provider.model } } : {}),
   })
 }
+
+export type Turn = { role: 'user' | 'assistant'; content: string }
+
+export type ChatInput = {
+  /** Oldest first, ending with the person's new message. At most 40 turns and 32 KiB together. */
+  messages: Turn[]
+  /** The person's own standing instruction for the conversation. */
+  system?: string
+  /** Default: general, which hides personal data and secrets and keeps amounts. */
+  preset?: Preset
+  redactTerms?: string[]
+  provider?: OwnProvider
+  requestId?: string
+}
+
+/** The turns a conversation may send: its latest ones, within the contract's limits, starting with the person's. */
+export function lastTurns(messages: readonly Turn[], { turns = 40, bytes = 32 * 1024 } = {}): Turn[] {
+  const out: Turn[] = []
+  let size = 0
+  for (let i = messages.length - 1; i >= 0 && out.length < turns; i--) {
+    const m = messages[i]!
+    size += new TextEncoder().encode(m.content).length
+    if (size > bytes) break
+    out.unshift(m)
+  }
+  while (out.length && out[0]!.role !== 'user') out.shift()
+  return out
+}
+
+/** A conversation turn through ai-guard. Every turn is redacted with one map, and nothing of it is stored. */
+export function chat(
+  call: Call,
+  { requestId = newRequestId(), redactTerms = [], provider, messages, ...rest }: ChatInput,
+): Promise<AskResult> {
+  return call('safe-chat', {
+    request_id: requestId,
+    redact_terms: redactTerms,
+    messages: lastTurns(messages),
+    ...rest,
+    ...(provider ? { provider: { base_url: provider.baseUrl, api_key: provider.apiKey, model: provider.model } } : {}),
+  })
+}
+
+/** The person's own words to hide. Every ask and chat hides them, also an agent's; only the person reads the list. */
+export type SavedTerms = { version: number; updated_at: number; terms: string[] }
+export const getTerms = (call: Call) => call<SavedTerms>('terms-get', {})
+export const setTerms = (call: Call, baseVersion: number, terms: string[]) =>
+  call<SavedTerms>('terms-set', { base_version: baseVersion, terms })

@@ -12,7 +12,7 @@ export function PublicPage({ label, title, lead, children }: { label: string; ti
             <Wordmark />
           </Link>
           <nav aria-label="Main" className="flex items-center gap-6 text-[15px]">
-            <Link href="/start" className="hidden hover:underline sm:block">
+            <Link href="/docs/quickstart" className="hidden hover:underline sm:block">
               Getting started
             </Link>
             <Link href="/usage" className="hidden hover:underline sm:block">

@@ -1,5 +1,21 @@
 'use client'
-import { BotIcon, CalendarClockIcon, GavelIcon, HistoryIcon, HouseIcon, MessageSquareLockIcon, RadarIcon, ScaleIcon } from 'lucide-react'
+import {
+  BotIcon,
+  CalendarClockIcon,
+  EyeOffIcon,
+  FingerprintIcon,
+  FolderLockIcon,
+  HistoryIcon,
+  HouseIcon,
+  Link2Icon,
+  MessageSquareLockIcon,
+  MessagesSquareIcon,
+  RadarIcon,
+  ReceiptIcon,
+  ScaleIcon,
+  SendIcon,
+  UsersIcon,
+} from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { NavUser } from '@/components/nav-user'
@@ -18,29 +34,57 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar'
 
-const GROUPS = [
-  { label: 'Menu', items: [{ title: 'Overview', href: '/app', icon: HouseIcon }] },
-  { label: 'ai-guard', items: [{ title: 'Ask a model', href: '/app/ask', icon: MessageSquareLockIcon }] },
+type Item = { title: string; href: string; icon: typeof HouseIcon; hint: string }
+
+/** Grouped by what a person came to do; the guard behind each page is named on the page itself. */
+const GROUPS: { label: string; items: Item[] }[] = [
+  { label: '', items: [{ title: 'Overview', href: '/app', icon: HouseIcon, hint: 'What the guards did for you' }] },
   {
-    label: 'ops-guard',
+    label: 'Ask AI',
     items: [
-      { title: 'Payments', href: '/app/payments', icon: GavelIcon },
-      { title: 'Schedules', href: '/app/schedules', icon: CalendarClockIcon },
-      { title: 'Policy', href: '/app/policy', icon: ScaleIcon },
+      { title: 'Chat', href: '/app/chat', icon: MessagesSquareIcon, hint: 'Talk to a model, private words hidden' },
+      { title: 'Quick task', href: '/app/ask', icon: MessageSquareLockIcon, hint: 'One question, one answer, nothing kept' },
+      { title: 'Documents', href: '/app/documents', icon: FolderLockIcon, hint: 'Texts kept sealed, to use again' },
     ],
   },
-  { label: 'sec-guard', items: [{ title: 'Scan code', href: '/app/scan', icon: RadarIcon }] },
+  {
+    label: 'Pay',
+    items: [
+      { title: 'Payments', href: '/app/payments', icon: SendIcon, hint: 'Check a payment and approve the held ones' },
+      { title: 'Payroll', href: '/app/payroll', icon: UsersIcon, hint: 'Pay your team in one run' },
+      { title: 'Scheduled', href: '/app/schedules', icon: CalendarClockIcon, hint: 'Payments that repeat' },
+    ],
+  },
+  {
+    label: 'Get paid',
+    items: [
+      { title: 'Invoices', href: '/app/invoices', icon: ReceiptIcon, hint: 'Bill a customer, paid once' },
+      { title: 'Payment links', href: '/app/links', icon: Link2Icon, hint: 'A link anyone can pay' },
+    ],
+  },
+  {
+    label: 'Protect',
+    items: [
+      { title: 'Payment rules', href: '/app/policy', icon: ScaleIcon, hint: 'Limits, allowlist and approvals' },
+      { title: 'Hidden words', href: '/app/words', icon: EyeOffIcon, hint: 'Names the model must never see' },
+      { title: 'Scan code', href: '/app/scan', icon: RadarIcon, hint: 'Find leaked keys and personal data' },
+    ],
+  },
   {
     label: 'Account',
     items: [
-      { title: 'Agents', href: '/app/agents', icon: BotIcon },
-      { title: 'History', href: '/app/history', icon: HistoryIcon },
+      { title: 'Identity', href: '/app/identity', icon: FingerprintIcon, hint: 'Your profile, wallets and proofs' },
+      { title: 'Agents', href: '/app/agents', icon: BotIcon, hint: 'Agents that act for you' },
+      { title: 'Activity', href: '/app/history', icon: HistoryIcon, hint: 'Every call, without its content' },
     ],
   },
 ]
 
+/** The page header label of each page: the group it sits in. */
+export const SECTION: Record<string, string> = Object.fromEntries(GROUPS.flatMap(g => g.items.map(i => [i.href, g.label || 'Thrue-Term'])))
+
 export const CRUMBS: Record<string, [group: string, title: string]> = Object.fromEntries(
-  GROUPS.flatMap(g => g.items.map(i => [i.href, [g.label === 'Menu' ? 'Thrue-Term' : g.label, i.title]])),
+  GROUPS.flatMap(g => g.items.map(i => [i.href, [g.label || 'Thrue-Term', i.title]])),
 )
 
 export function AppSidebar() {
@@ -67,12 +111,12 @@ export function AppSidebar() {
       </SidebarHeader>
       <SidebarContent>
         {GROUPS.map(g => (
-          <SidebarGroup key={g.label}>
-            <SidebarGroupLabel>{g.label}</SidebarGroupLabel>
+          <SidebarGroup key={g.label || 'home'}>
+            {g.label && <SidebarGroupLabel>{g.label}</SidebarGroupLabel>}
             <SidebarMenu>
-              {g.items.map(({ title, href, icon: Icon }) => (
+              {g.items.map(({ title, href, icon: Icon, hint }) => (
                 <SidebarMenuItem key={href}>
-                  <SidebarMenuButton asChild tooltip={title} isActive={path === href} className="text-sidebar-foreground/85">
+                  <SidebarMenuButton asChild tooltip={`${title}: ${hint}`} isActive={path === href} className="text-sidebar-foreground/85">
                     <Link href={href} aria-current={path === href ? 'page' : undefined} onClick={() => setOpenMobile(false)}>
                       <Icon />
                       <span>{title}</span>

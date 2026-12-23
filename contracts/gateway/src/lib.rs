@@ -5,13 +5,16 @@ pub mod ai_guard;
 pub mod audit;
 pub mod core;
 pub mod detect;
+pub mod docs;
+pub mod id;
 pub mod ops_guard;
+pub mod pay;
 pub mod sec_guard;
 
 #[cfg(all(target_arch = "wasm32", feature = "component"))]
 mod guest {
     use crate::core::Host;
-    use crate::{ai_guard, audit, core, ops_guard, sec_guard};
+    use crate::{ai_guard, audit, core, docs, id, ops_guard, pay, sec_guard};
 
     wit_bindgen::generate!({
         world: "thrue-gateway",
@@ -81,6 +84,27 @@ mod guest {
         fn safe_llm_call(req: GenericInput) -> Result<Vec<u8>, String> {
             core::with_user(&Node, req.input.as_deref(), |h, i| ai_guard::safe_llm_call(h, i))
         }
+        fn safe_chat(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| ai_guard::safe_chat(h, i))
+        }
+        fn terms_get(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| ai_guard::terms_get(h, i))
+        }
+        fn terms_set(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| ai_guard::terms_set(h, i))
+        }
+        fn doc_list(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| docs::doc_list(h, i))
+        }
+        fn doc_get(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| docs::doc_get(h, i))
+        }
+        fn doc_put(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| docs::doc_put(h, i))
+        }
+        fn doc_delete(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| docs::doc_delete(h, i))
+        }
         fn scan(req: GenericInput) -> Result<Vec<u8>, String> {
             core::with_user(&Node, req.input.as_deref(), |h, i| sec_guard::scan_code(h, i))
         }
@@ -110,6 +134,56 @@ mod guest {
         }
         fn run_due(req: GenericInput) -> Result<Vec<u8>, String> {
             core::with_user(&Node, req.input.as_deref(), |h, i| ops_guard::schedule::run_due(h, i))
+        }
+        fn link_create(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| pay::link_create(h, i))
+        }
+        fn link_list(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| pay::link_list(h, i))
+        }
+        fn link_close(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| pay::link_close(h, i))
+        }
+        fn link_payments(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| pay::link_payments(h, i))
+        }
+        fn payout_confirm(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| pay::payout_confirm(h, i))
+        }
+        fn payouts(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| pay::payouts(h, i))
+        }
+        fn id_get(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| id::id_get(h, i))
+        }
+        fn id_set(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| id::id_set(h, i))
+        }
+        fn id_wallet_add(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| id::id_wallet_add(h, i))
+        }
+        fn id_wallet_remove(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| id::id_wallet_remove(h, i))
+        }
+        fn id_prove(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| id::id_prove(h, i))
+        }
+        fn id_proofs(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| id::id_proofs(h, i))
+        }
+        fn id_revoke(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| id::id_revoke(h, i))
+        }
+        // public: the proof id is what its owner shares
+        fn id_verify(req: GenericInput) -> Result<Vec<u8>, String> {
+            id::id_verify(&Node, req.input.as_deref())
+        }
+        // public: the code is what the owner shares, and the chain decides what was paid
+        fn link_get(req: GenericInput) -> Result<Vec<u8>, String> {
+            pay::link_get(&Node, req.input.as_deref())
+        }
+        fn link_pay(req: GenericInput) -> Result<Vec<u8>, String> {
+            pay::link_pay(&Node, req.input.as_deref())
         }
         fn due_users(req: GenericInput) -> Result<Vec<u8>, String> {
             ops_guard::schedule::due_users(&Node, req.input.as_deref())

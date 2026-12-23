@@ -5,9 +5,11 @@ import { cn } from '@/lib/utils'
 const NAV = [
   ['#how', 'How it works'],
   ['#guards', 'Guards'],
+  ['#features', 'Features'],
   ['#tour', 'Tour'],
   ['#limits', 'Limits'],
   ['/usage', 'Usage'],
+  ['/docs', 'Docs'],
 ] as const
 
 /**

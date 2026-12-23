@@ -9,10 +9,12 @@ import {
   allowAgent,
   allowModelHost,
   MAPS,
+  PUBLIC_FUNCTIONS,
   retryRateLimited,
   revokeAgent,
   type Session,
   selfGrants,
+  sponsorGrants,
   summarise,
   toGatewayError,
   USER_FUNCTIONS,
@@ -27,13 +29,21 @@ test('names match the contract', () => {
   const inRust = [...contract('src/core.rs').matchAll(/pub const \w+: &str = "(tt-[a-z-]+)"/g)].map(m => m[1])
   assert.deepEqual(inRust.sort(), Object.values(MAPS).sort())
   const exported = [...contract('wit/world.wit').matchAll(/^ {2}([a-z-]+):\s+func/gm)].map(m => m[1])
-  assert.deepEqual(exported.sort(), [...USER_FUNCTIONS, 'stats', 'due-users'].sort())
+  assert.deepEqual(exported.sort(), [...USER_FUNCTIONS, ...PUBLIC_FUNCTIONS, 'stats', 'due-users'].sort())
 })
 
-test('only the model call may reach the model host', () => {
+test('only model calls reach the model host, and only payouts the chain', () => {
   const grants = selfGrants(USER, TENANT)
   assert.equal(grants.length, USER_FUNCTIONS.length)
-  for (const g of grants) assert.deepEqual(g.allowed_hosts, g.function === 'safe-llm-call' ? ['api.featherless.ai'] : undefined)
+  for (const g of grants)
+    assert.deepEqual(
+      g.allowed_hosts,
+      ['safe-llm-call', 'safe-chat'].includes(g.function)
+        ? ['api.featherless.ai']
+        : g.function === 'payout-confirm'
+          ? ['sepolia.base.org']
+          : undefined,
+    )
   assert.deepEqual(
     agentGrants(USER, TENANT).map(g => g.function),
     ['guard-action'],
@@ -193,4 +203,19 @@ test('a refused agent key gets a code of its own', () => {
   assert.equal(toGatewayError(err(403)).code, 'forbidden')
   assert.equal(toGatewayError(err(401)).code, 'unauthorized')
   assert.equal(toGatewayError(Object.assign(err(403), { reason: 'rate_limited' })).code, 'rate_limited')
+})
+
+test('the sponsor reads the chain only for link payments and payouts', () => {
+  const grants = sponsorGrants(USER, TENANT)
+  assert.deepEqual(
+    grants.map(g => [g.function, g.allowed_hosts]),
+    [
+      ['safe-llm-call', ['api.featherless.ai']],
+      ['safe-chat', ['api.featherless.ai']],
+      ['link-get', undefined],
+      ['link-pay', ['sepolia.base.org']],
+      ['id-verify', undefined],
+      ['payout-confirm', ['sepolia.base.org']],
+    ],
+  )
 })

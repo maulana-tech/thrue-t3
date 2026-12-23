@@ -19,6 +19,7 @@ const CODES: Record<string, string> = {
   currency_not_allowed: 'The policy has no limit for this currency.',
   sanctioned: 'The counterparty is on the sanctions list.',
   counterparty_not_allowed: 'The counterparty is not on the allowlist.',
+  unverified_counterparty: 'The policy pays only wallets their holder proved, and this one is not proven.',
   above_limit: 'The amount is above the maximum for one payment.',
   daily_limit: 'The daily maximum would be exceeded.',
   above_approval_threshold: 'The amount needs your approval.',
@@ -41,6 +42,30 @@ const CODES: Record<string, string> = {
   unauthorized: 'T3N did not accept this API key.',
   rate_limited: 'T3N is busy with too many calls this minute. Try again in a minute.',
   too_many_requests: 'You sent many requests this minute. Wait a minute and try again.',
+  not_cleared: 'Only an allowed or approved payment can be paid out.',
+  not_on_chain: 'Only USDC lines paid to a 0x wallet can be paid on chain.',
+  already_paid: 'This line is already paid.',
+  tx_already_used: 'This transaction was already recorded.',
+  tx_not_found: 'The chain does not show this transaction yet.',
+  tx_failed: 'The transaction failed on the chain, so nothing was paid.',
+  no_transfer_to_recipient: 'This transaction did not send USDC to this wallet.',
+  several_payers: 'This transaction moved money from several accounts.',
+  before_decision: 'This transfer was made before the payment was cleared.',
+  wrong_amount: 'The amount sent does not match the line.',
+  chain_unreachable: 'The chain could not be reached. Try again in a minute.',
+  chain_error: 'The chain gave an answer that could not be read. Try again.',
+  code_taken: 'That link code is taken. Choose another.',
+  too_many_links: 'You have 100 links and invoices. Close or void some first.',
+  id_changed: 'Your profile was changed in another tab. Load it again, then save.',
+  bad_signature: 'The wallet’s signature does not match. Sign again with the wallet you add.',
+  signature_expired: 'The signature is too old. Sign again.',
+  wallet_taken: 'Another account proved this wallet. It has to remove it first.',
+  too_many_wallets: 'You can prove up to 10 wallets.',
+  no_profile: 'Fill in your profile first.',
+  claim_does_not_hold: 'A claim you chose is not true for your profile, so no proof was made.',
+  too_many_proofs: 'You have 100 proofs. Revoke some first.',
+  terms_changed: 'Your words to hide were changed in another tab. Load them again, then save.',
+  too_many_terms: 'You can keep up to 200 words to hide.',
   sign_in_failed: 'The sign-in could not be checked. Sign in again.',
   session_expired: 'Your session ended. Sign in again.',
   not_sponsor: 'The gateway does not accept this server as the operator. The operator needs to run pnpm t3n sponsor.',
@@ -66,3 +91,6 @@ export const label = (code: string) => {
     .replace(/\b(api|iban|jwt|pem|aws)\b/g, w => w.toUpperCase())
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
+
+/** 49.000000 reads as 49.00, 1.234500 as 1.2345: at least two decimals, no trailing zeros past them. */
+export const tidy = (amount: string) => amount.replace(/(\.\d\d\d*?)0+$/, '$1')

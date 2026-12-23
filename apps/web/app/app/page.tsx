@@ -2,7 +2,7 @@
 import { parseEndpoint } from '@thrue/ai-guard/gateway'
 import { listPayments } from '@thrue/ops-guard'
 import { history } from '@thrue/t3n/audit'
-import { GavelIcon, MessageSquareLockIcon, RadarIcon, RefreshCwIcon } from 'lucide-react'
+import { MessageSquareLockIcon, RadarIcon, RefreshCwIcon, SendIcon } from 'lucide-react'
 import Link from 'next/link'
 import { useCallback } from 'react'
 import { AuditTable } from '@/components/audit-table'
@@ -41,7 +41,7 @@ export default function Overview() {
           value={show(sum(entries.filter(e => e.action === 'safe_llm_call').flatMap(e => e.counts)))}
           hint={recent}
         />
-        <Stat href="/app/payments" icon={<GavelIcon />} label="Waiting for you" value={show(waiting)} hint="Payments to approve" />
+        <Stat href="/app/payments" icon={<SendIcon />} label="Waiting for you" value={show(waiting)} hint="Payments to approve" />
         <Stat
           href="/app/scan"
           icon={<RadarIcon />}
@@ -55,7 +55,7 @@ export default function Overview() {
         flush={entries.length > 0}
         actions={
           <Button asChild variant="outline" size="sm">
-            <Link href="/app/history">All history</Link>
+            <Link href="/app/history">All activity</Link>
           </Button>
         }
       >

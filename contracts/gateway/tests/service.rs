@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{json, Value};
 use thrue_gateway::core::{self, maps, Host};
-use thrue_gateway::{ai_guard, audit, ops_guard, sec_guard};
+use thrue_gateway::{ai_guard, audit, docs, id, ops_guard, pay, sec_guard};
 
 type Call = fn(&Fake, Option<&[u8]>) -> Result<Vec<u8>, String>;
 type Post = Box<dyn Fn(&Value) -> Result<(u16, Vec<u8>), String>>;
@@ -617,4 +617,487 @@ fn the_operators_server_acts_for_its_own_users_only() {
 
 fn hex(b: u8) -> String {
     format!("{b:02x}").repeat(20)
+}
+
+#[test]
+fn a_conversation_hides_the_same_value_the_same_way_in_every_turn() {
+    let mut f = fake();
+    // the model quotes the last message it got
+    f.post = Box::new(|b| {
+        let m = b["messages"].as_array().unwrap();
+        answer(&format!("You said: {}", m[m.len() - 1]["content"].as_str().unwrap()))
+    });
+    let chat = json!({
+        "request_id": "chat-0001",
+        "system": "Always answer briefly. My e-mail is ana@x.io",
+        "messages": [
+            { "role": "user", "content": format!("Is {IBAN} a valid account?") },
+            { "role": "assistant", "content": format!("Yes, {IBAN} looks valid.") },
+            { "role": "user", "content": format!("Then pay EUR 5,000 to {IBAN} and mail ana@x.io") },
+        ],
+    });
+    let r = f.call(ai_guard::safe_chat, chat.clone()).unwrap();
+    assert_eq!(r["status"], "ok");
+    let got = r["answer"].as_str().unwrap();
+    assert!(got.contains(IBAN) && got.contains("ana@x.io"), "{got}");
+    assert_eq!(r["custom"]["tt_op"], "safe_chat");
+    let sent = f.sent.borrow()[0].2.clone();
+    for value in [IBAN, "ana@x.io"] {
+        assert!(!sent.contains(value), "{value} reached the model");
+    }
+    assert!(sent.contains("5,000"), "a conversation keeps amounts");
+    let body: Value = serde_json::from_str(&sent).unwrap();
+    let token = |i: usize| {
+        let c = body["messages"][i]["content"].as_str().unwrap();
+        c[c.find("{{").unwrap()..c.find("}}").unwrap() + 2].to_string()
+    };
+    assert_eq!(token(1), token(2), "the same IBAN is the same token in the question and in the earlier answer");
+    assert_eq!(token(1), token(3));
+    assert_eq!(body["messages"][0]["role"], "system");
+    assert!(body["messages"][0]["content"].as_str().unwrap().contains("Always answer briefly"));
+    assert!(!f.stored().contains(IBAN) && !f.logs.borrow().join("\n").contains(IBAN));
+
+    let bad = |messages: Value| f.call(ai_guard::safe_chat, json!({ "request_id": "chat-0002", "messages": messages })).unwrap_err();
+    assert!(bad(json!([])).contains("invalid_input"));
+    assert!(bad(json!([{ "role": "assistant", "content": "hi" }])).contains("invalid_input"), "the last turn is the person's");
+    assert!(bad(json!([{ "role": "system", "content": "hi" }])).contains("invalid_input"));
+    assert!(bad(json!([{ "role": "user", "content": " " }])).contains("invalid_input"));
+    let long: Vec<Value> = (0..41).map(|i| json!({ "role": if i % 2 == 0 { "user" } else { "assistant" }, "content": "x" })).collect();
+    assert!(bad(json!(long)).contains("invalid_input"));
+    assert!(bad(json!([{ "role": "user", "content": "x".repeat(33 * 1024) }])).contains("too_large"));
+}
+
+const PAYER: &str = "0xfa880963d04b2415e069e09983008c2eaeb55611";
+const SHOP: &str = "0x97f4b6b34a8761ecdd7d7d7b90f08c58857eb51f";
+const TX: &str = "0xadbc460cb3df1a721233fc19657e72d5eeb184158d672951febd7741d74328a0";
+const BLOCK_TIME: u64 = 1_797_949_375;
+
+/// The chain, answering with a real Base Sepolia USDC transfer whose amount is `amount` (in token units).
+fn chain_with(amount: Option<u128>) -> Post {
+    Box::new(move |b| {
+        let result = match b["method"].as_str().unwrap() {
+            "eth_getTransactionReceipt" => {
+                let mut r: Value = serde_json::from_str(include_str!("fixtures/usdc-receipt.json")).unwrap();
+                if let Some(a) = amount {
+                    r["logs"][1]["data"] = json!(format!("0x{a:064x}"));
+                }
+                r
+            }
+            "eth_getBlockByNumber" => json!({ "timestamp": format!("0x{BLOCK_TIME:x}") }),
+            m => panic!("unexpected {m}"),
+        };
+        Ok((200, json!({ "jsonrpc": "2.0", "id": 1, "result": result }).to_string().into_bytes()))
+    })
+}
+
+#[test]
+fn a_payment_link_is_paid_only_when_the_chain_shows_the_transfer() {
+    let mut f = fake();
+    f.post = chain_with(Some(25_000_000)); // 25 USDC
+    f.now.set(BLOCK_TIME - 600);
+    let link = |v: Value| f.call(pay::link_create, v);
+    let made = link(json!({ "title": "Website design", "recipient": SHOP.to_uppercase().replace("0X", "0x"), "amount_minor": 2500 })).unwrap();
+    let code = made["link"]["code"].as_str().unwrap().to_string();
+    assert_eq!(code.len(), 10);
+    assert_eq!(made["link"]["recipient"], SHOP);
+    assert!(link(json!({ "title": "x", "recipient": SHOP, "amount_minor": 1, "code": code })).unwrap_err().contains("code_taken"));
+    assert!(link(json!({ "title": "x", "recipient": "0x12", "amount_minor": 1 })).unwrap_err().contains("invalid_input"));
+    assert!(link(json!({ "title": "x", "recipient": SHOP, "amount_minor": 1, "min_minor": 1 })).unwrap_err().contains("invalid_input"));
+    assert!(link(json!({ "title": "x", "recipient": SHOP, "min_minor": 9, "max_minor": 1 })).unwrap_err().contains("invalid_input"));
+    assert!(link(json!({ "title": " ", "recipient": SHOP, "amount_minor": 1 })).unwrap_err().contains("invalid_input"));
+    f.agent.set(true);
+    assert!(link(json!({ "title": "x", "recipient": SHOP, "amount_minor": 1 })).unwrap_err().contains("owner_only"));
+    f.agent.set(false);
+
+    // anyone sees what to pay, not who is paid or how much came in
+    f.now.set(BLOCK_TIME + 60);
+    f.user.set(0);
+    let seen = f.call(pay::link_get, json!({ "code": code })).unwrap();
+    assert_eq!(seen["link"]["state"], "open");
+    assert_eq!(seen["link"]["amount_minor"], 2500);
+    assert_eq!(seen["link"]["decimals"], 6);
+    assert!(seen["link"].get("paid_minor").is_none());
+    assert!(f.call(pay::link_get, json!({ "code": "nope-nope" })).unwrap_err().contains("not_found"));
+
+    let paid = f.call(pay::link_pay, json!({ "code": code, "tx": TX.to_uppercase().replace("0X", "0x") })).unwrap();
+    assert_eq!(paid["payment"]["status"], "paid", "{paid}");
+    assert_eq!(paid["payment"]["payer"], PAYER);
+    assert_eq!(paid["payment"]["amount_minor"], 2500);
+    assert_eq!(paid["payment"]["at"], BLOCK_TIME);
+    assert!(paid["explorer"].as_str().unwrap().ends_with(TX));
+    let sent = f.sent.borrow().iter().map(|s| s.0.clone()).collect::<Vec<_>>();
+    assert_eq!(sent, ["https://sepolia.base.org", "https://sepolia.base.org"], "the enclave asks the chain itself");
+    assert!(f.call(pay::link_pay, json!({ "code": code, "tx": TX })).unwrap_err().contains("tx_already_used"), "once");
+
+    f.user.set(1);
+    let list = f.call(pay::link_list, json!({})).unwrap();
+    assert_eq!((list["links"][0]["paid_count"].as_u64(), list["links"][0]["paid_minor"].as_u64()), (Some(1), Some(2500)));
+    let pays = f.call(pay::link_payments, json!({ "code": code })).unwrap();
+    assert_eq!(pays["payments"][0]["tx"], TX);
+    let history = f.call(audit::history, json!({})).unwrap();
+    assert!(history.to_string().contains("link_payment"), "{history}");
+    f.user.set(2);
+    assert!(f.call(pay::link_payments, json!({ "code": code })).unwrap_err().contains("not_found"), "only the owner sees payments");
+}
+
+#[test]
+fn a_transfer_outside_the_links_terms_is_recorded_but_not_counted() {
+    let outcome = |amount: Option<u128>, created: u64, setup: &dyn Fn(&Fake, &str)| {
+        let mut f = fake();
+        f.post = chain_with(amount);
+        f.now.set(created);
+        let made = f.call(pay::link_create, json!({ "title": "Order", "recipient": SHOP, "min_minor": 100, "max_minor": 5000 })).unwrap();
+        let code = made["link"]["code"].as_str().unwrap().to_string();
+        f.now.set(BLOCK_TIME + 60);
+        setup(&f, &code);
+        let r = f.call(pay::link_pay, json!({ "code": code, "tx": TX })).unwrap();
+        let list = f.call(pay::link_list, json!({})).unwrap();
+        (r["payment"]["reason"].as_str().unwrap_or("-").to_string(), list["links"][0]["paid_count"].as_u64().unwrap())
+    };
+    let none = |_: &Fake, _: &str| {};
+    assert_eq!(outcome(Some(1_000_000), BLOCK_TIME - 60, &none), ("-".into(), 1));
+    // the real transfer moved 0.001 USDC: below a cent
+    assert_eq!(outcome(None, BLOCK_TIME - 60, &none), ("wrong_amount".into(), 0));
+    assert_eq!(outcome(Some(90_000_000), BLOCK_TIME - 60, &none), ("wrong_amount".into(), 0));
+    assert_eq!(outcome(Some(1_000_000), BLOCK_TIME + 1, &none), ("before_link".into(), 0), "an older transfer to the same wallet is not this payment");
+    let close_first = |f: &Fake, code: &str| {
+        f.now.set(BLOCK_TIME - 1);
+        f.call(pay::link_close, json!({ "code": code })).unwrap();
+        f.now.set(BLOCK_TIME + 60);
+    };
+    assert_eq!(outcome(Some(1_000_000), BLOCK_TIME - 60, &close_first), ("closed".into(), 0));
+    let sanction = |f: &Fake, _: &str| {
+        f.put(maps::SANCTIONS, "current", format!(r#"{{"version":"ofac-2","addresses":["0xbad","{PAYER}"]}}"#).as_bytes()).unwrap();
+    };
+    assert_eq!(outcome(Some(1_000_000), BLOCK_TIME - 60, &sanction), ("sanctioned_payer".into(), 0));
+}
+
+#[test]
+fn a_transfer_the_chain_does_not_show_is_not_recorded() {
+    let mut f = fake();
+    f.now.set(BLOCK_TIME - 60);
+    let code =
+        f.call(pay::link_create, json!({ "title": "Order", "recipient": SHOP, "amount_minor": 10 })).unwrap()["link"]["code"].as_str().unwrap().to_string();
+    let pay_once = |f: &Fake| f.call(pay::link_pay, json!({ "code": code, "tx": TX })).unwrap()["code"].clone();
+    f.post = Box::new(|_| Ok((200, br#"{"jsonrpc":"2.0","id":1,"result":null}"#.to_vec())));
+    assert_eq!(pay_once(&f), "tx_not_found");
+    f.post = Box::new(|_| Err("egress denied: host not in allowlist".into()));
+    assert_eq!(pay_once(&f), "egress_not_granted");
+    // paid to someone else
+    let mut other = fake();
+    other.now.set(BLOCK_TIME - 60);
+    other.post = chain_with(Some(100_000));
+    let code2 = other.call(pay::link_create, json!({ "title": "Order", "recipient": PAYER, "amount_minor": 10 })).unwrap()["link"]["code"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(other.call(pay::link_pay, json!({ "code": code2, "tx": TX })).unwrap()["code"], "no_transfer_to_recipient");
+    // nothing was claimed, so the right report still works
+    f.post = chain_with(Some(100_000));
+    assert_eq!(f.call(pay::link_pay, json!({ "code": code, "tx": TX })).unwrap()["payment"]["status"], "paid");
+    assert!(f.call(pay::link_pay, json!({ "code": code, "tx": "0x12" })).unwrap_err().contains("invalid_input"));
+}
+
+#[test]
+fn a_cleared_payroll_line_is_paid_only_when_the_chain_shows_it() {
+    let mut f = fake();
+    f.post = chain_with(Some(25_000_000));
+    f.now.set(BLOCK_TIME - 60);
+    f.policy(0, json!({ "allowlist": [SHOP, PAYER], "limits": { "USDC": { "approve_above": 1_000_000, "deny_above": 2_000_000, "daily_max": 5_000_000 } } }))
+        .unwrap();
+    let batch = |id: &str, lines: Value| {
+        f.call(ops_guard::guard_action, json!({ "request_id": id, "purpose": "payroll", "reference": id, "currency": "USDC", "lines": lines })).unwrap()
+            ["receipt"]
+            .clone()
+    };
+    let r = batch("payroll-2026-12", json!([{ "counterparty": SHOP, "amount_minor": 2500 }, { "counterparty": PAYER, "amount_minor": 100 }]));
+    assert_eq!(r["decision"], "allowed", "{r}");
+    f.now.set(BLOCK_TIME + 60);
+    let confirm = |line: usize| f.call(pay::payout_confirm, json!({ "request_id": "payroll-2026-12", "line": line, "tx": TX }));
+    let paid = confirm(0).unwrap();
+    assert_eq!(paid["payout"]["from"], PAYER, "{paid}");
+    assert_eq!(paid["payout"]["amount_minor"], 2500);
+    assert!(confirm(0).unwrap_err().contains("already_paid"));
+    assert!(confirm(1).unwrap_err().contains("tx_already_used"), "one transaction pays one line");
+    assert!(confirm(2).unwrap_err().contains("invalid_input"));
+    let list = f.call(pay::payouts, json!({ "request_id": "payroll-2026-12" })).unwrap();
+    assert_eq!((list["payouts"].as_array().unwrap().len(), list["paid_minor"].as_u64(), list["lines"].as_u64()), (1, Some(2500), Some(2)));
+
+    // a batch the policy did not clear cannot be paid out
+    f.now.set(BLOCK_TIME - 60);
+    let denied = batch("payroll-2026-11", json!([{ "counterparty": "0x0000000000000000000000000000000000000001", "amount_minor": 2500 }]));
+    assert_eq!(denied["decision"], "denied");
+    assert!(f.call(pay::payout_confirm, json!({ "request_id": "payroll-2026-11", "line": 0, "tx": TX })).unwrap_err().contains("not_cleared"));
+    // a line paid to a name is not on chain
+    f.policy(1, json!({ "allowlist": ["ana"], "limits": { "USDC": { "approve_above": 1_000_000, "deny_above": 2_000_000, "daily_max": 5_000_000 } } }))
+        .unwrap();
+    batch("payroll-names", json!([{ "counterparty": "Ana", "amount_minor": 2500 }]));
+    assert!(f.call(pay::payout_confirm, json!({ "request_id": "payroll-names", "line": 0, "tx": TX })).unwrap_err().contains("not_on_chain"));
+    // another user cannot see or pay it
+    f.user.set(2);
+    assert!(f.call(pay::payouts, json!({ "request_id": "payroll-2026-12" })).unwrap_err().contains("not_found"));
+}
+
+#[test]
+fn a_transfer_that_does_not_pay_the_line_is_not_recorded() {
+    let mut f = fake();
+    f.policy(0, json!({ "allowlist": [SHOP], "limits": { "USDC": { "approve_above": 1_000_000, "deny_above": 2_000_000, "daily_max": 5_000_000 } } })).unwrap();
+    f.now.set(BLOCK_TIME + 30);
+    f.call(ops_guard::guard_action, json!({ "request_id": "payroll-late-1", "purpose": "payroll", "reference": "late", "currency": "USDC", "lines": [{ "counterparty": SHOP, "amount_minor": 2500 }] })).unwrap();
+    f.post = chain_with(Some(25_000_000));
+    let confirm = |f: &Fake| f.call(pay::payout_confirm, json!({ "request_id": "payroll-late-1", "line": 0, "tx": TX })).unwrap()["code"].clone();
+    assert_eq!(confirm(&f), "before_decision", "an older transfer is not this payout");
+    f.now.set(BLOCK_TIME - 30);
+    f.call(ops_guard::guard_action, json!({ "request_id": "payroll-ok-01", "purpose": "payroll", "reference": "ok", "currency": "USDC", "lines": [{ "counterparty": SHOP, "amount_minor": 2400 }] })).unwrap();
+    assert_eq!(f.call(pay::payout_confirm, json!({ "request_id": "payroll-ok-01", "line": 0, "tx": TX })).unwrap()["code"], "wrong_amount");
+    assert!(!f.stored().contains("tt-payouts"), "nothing paid");
+}
+
+#[test]
+fn saved_words_are_hidden_in_every_ask_and_chat_and_only_the_person_reads_them() {
+    let f = fake();
+    let set = |base: u32, terms: Value| f.call(ai_guard::terms_set, json!({ "base_version": base, "terms": terms }));
+    let s = set(0, json!(["PT Contoh  Maju", "rina", "Rina", "Proyek Garuda"])).unwrap();
+    assert_eq!(s["version"], 1);
+    assert_eq!(s["terms"], json!(["Proyek Garuda", "PT Contoh Maju", "rina"]), "trimmed, once each, sorted");
+    assert!(set(0, json!(["x2"])).unwrap_err().contains("terms_changed"), "an old tab cannot overwrite");
+    assert!(set(1, json!(["x"])).unwrap_err().contains("invalid_input"));
+    assert!(set(1, json!((0..201).map(|i| format!("name {i}")).collect::<Vec<_>>())).unwrap_err().contains("too_many_terms"));
+
+    let chat = json!({ "request_id": "chat-terms-1", "messages": [{ "role": "user", "content": "Ask Rina about Proyek Garuda at PT Contoh Maju" }] });
+    let r = f.call(ai_guard::safe_chat, chat.clone()).unwrap();
+    assert!(r["answer"].as_str().unwrap().contains("Rina"), "restored");
+    let sent = f.sent.borrow().last().unwrap().2.clone();
+    for word in ["Rina", "Garuda", "Contoh"] {
+        assert!(!sent.contains(word), "{word} reached the model");
+    }
+    let ask = f.call(ai_guard::safe_llm_call, json!({ "request_id": "ask-terms-1", "preset": "general", "instruction": "Reply", "input": "Hi rina" })).unwrap();
+    assert_eq!(ask["status"], "ok");
+    assert!(!f.sent.borrow().last().unwrap().2.contains("rina"));
+
+    // an agent's call hides them too, but the agent cannot read the list
+    f.agent.set(true);
+    f.call(ai_guard::safe_chat, json!({ "request_id": "chat-terms-2", "messages": [{ "role": "user", "content": "Rina" }] })).unwrap();
+    assert!(!f.sent.borrow().last().unwrap().2.contains("Rina"));
+    assert!(f.call(ai_guard::terms_get, json!({})).unwrap_err().contains("owner_only"));
+    assert!(set(1, json!([])).unwrap_err().contains("owner_only"));
+    f.agent.set(false);
+
+    assert!(!f.stored().replace(r#""terms":["Proyek Garuda","PT Contoh Maju","rina"]"#, "").contains("Garuda"), "only in the list itself");
+    assert!(!f.logs.borrow().join("\n").contains("Garuda"));
+    f.user.set(2);
+    assert_eq!(f.call(ai_guard::terms_get, json!({})).unwrap()["terms"], json!([]));
+}
+
+#[test]
+fn an_invoice_is_its_items_total_and_is_paid_once() {
+    let mut f = fake();
+    f.post = chain_with(Some(25_000_000)); // 25 USDC
+    f.now.set(BLOCK_TIME - 600);
+    let invoice = |items: Value| {
+        json!({ "title": "Invoice INV-7", "recipient": SHOP, "invoice": {
+            "number": " INV-7 ", "issuer": "Studio Rina", "bill_to": "PT Contoh Maju", "items": items,
+            "due_at": BLOCK_TIME + 86_400, "notes": "Thank you" } })
+    };
+    let made = f
+        .call(
+            pay::link_create,
+            invoice(json!([{ "description": "Design", "quantity": 2, "unit_minor": 1000 }, { "description": "Hosting", "quantity": 1, "unit_minor": 500 }])),
+        )
+        .unwrap();
+    assert_eq!(made["link"]["amount_minor"], 2500, "the total of its items");
+    assert_eq!(made["link"]["invoice"]["number"], "INV-7");
+    let code = made["link"]["code"].as_str().unwrap().to_string();
+
+    let refused = |v: Value| f.call(pay::link_create, v).unwrap_err();
+    assert!(refused(invoice(json!([]))).contains("invalid_input"));
+    assert!(refused(invoice(json!([{ "description": "x", "quantity": 0, "unit_minor": 1 }]))).contains("invalid_input"));
+    assert!(refused(invoice(json!([{ "description": "x", "quantity": 10000, "unit_minor": u64::MAX / 2 }]))).contains("invalid_input"), "no overflow");
+    let mut with_amount = invoice(json!([{ "description": "x", "quantity": 1, "unit_minor": 1 }]));
+    with_amount["amount_minor"] = json!(1);
+    assert!(refused(with_amount).contains("invalid_input"), "the items decide the amount");
+    let mut late = invoice(json!([{ "description": "x", "quantity": 1, "unit_minor": 1 }]));
+    late["invoice"]["due_at"] = json!(1);
+    assert!(refused(late).contains("invalid_input"));
+
+    f.now.set(BLOCK_TIME + 60);
+    f.user.set(0);
+    let seen = f.call(pay::link_get, json!({ "code": code })).unwrap();
+    assert_eq!(seen["link"]["invoice"]["items"][1]["description"], "Hosting");
+    assert_eq!(seen["link"]["state"], "open");
+    assert_eq!(f.call(pay::link_pay, json!({ "code": code, "tx": TX })).unwrap()["payment"]["status"], "paid");
+    assert_eq!(f.call(pay::link_get, json!({ "code": code })).unwrap()["link"]["state"], "paid");
+    // a second transfer is recorded, so the owner sees it and can refund, but it pays nothing
+    let again = f.call(pay::link_pay, json!({ "code": code, "tx": format!("{}1", &TX[..TX.len() - 1]) })).unwrap();
+    assert_eq!((again["payment"]["status"].as_str(), again["payment"]["reason"].as_str()), (Some("outside_terms"), Some("already_paid")));
+    f.user.set(1);
+    assert_eq!(f.call(pay::link_list, json!({})).unwrap()["links"][0]["paid_count"], 1);
+}
+
+/// A wallet's `personal_sign` of `message`, with the key the test chooses.
+fn sign_as(key_byte: u8, message: &str) -> (String, String) {
+    use k256::ecdsa::SigningKey;
+    use sha3::{Digest, Keccak256};
+    let key = SigningKey::from_slice(&[key_byte; 32]).unwrap();
+    let point = key.verifying_key().to_encoded_point(false);
+    let address = format!("0x{}", hex::encode(&Keccak256::digest(&point.as_bytes()[1..])[12..]));
+    let mut prefixed = format!("\x19Ethereum Signed Message:\n{}", message.len()).into_bytes();
+    prefixed.extend_from_slice(message.as_bytes());
+    let (sig, rec) = key.sign_prehash_recoverable(&Keccak256::digest(&prefixed)).unwrap();
+    let mut raw = sig.to_bytes().to_vec();
+    raw.push(rec.to_byte() + 27);
+    (address, format!("0x{}", hex::encode(raw)))
+}
+
+fn prove_wallet(f: &Fake, key_byte: u8) -> Result<Value, String> {
+    let subject = hex::encode([f.user.get(); 20]);
+    let at = f.now.get();
+    let (address, _) = sign_as(key_byte, "");
+    let (_, signature) = sign_as(key_byte, &id::wallet_message(&address, &subject, at));
+    f.call(id::id_wallet_add, json!({ "address": address, "issued_at": at, "signature": signature }))
+}
+
+#[test]
+fn a_wallet_is_proven_only_by_its_own_signature_for_this_account() {
+    let f = fake();
+    f.now.set(1_800_000_000);
+    let (address, _) = sign_as(7, "");
+    let added = prove_wallet(&f, 7).unwrap();
+    assert_eq!(added["identity"]["wallets"][0]["address"], address);
+
+    // a signature made for another account, or by another key, or long ago
+    let at = f.now.get();
+    let (_, for_other) = sign_as(7, &id::wallet_message(&address, &hex::encode([9u8; 20]), at));
+    let try_add = |sig: &str, at: u64| f.call(id::id_wallet_add, json!({ "address": address, "issued_at": at, "signature": sig }));
+    assert!(try_add(&for_other, at).unwrap_err().contains("bad_signature"));
+    let (_, by_other_key) = sign_as(8, &id::wallet_message(&address, &hex::encode([1u8; 20]), at));
+    assert!(try_add(&by_other_key, at).unwrap_err().contains("bad_signature"));
+    assert!(try_add("0x00", at).unwrap_err().contains("bad_signature"));
+    assert!(try_add(&for_other, at - 2 * 86_400).unwrap_err().contains("signature_expired"));
+
+    // the wallet belongs to one account at a time
+    f.user.set(2);
+    assert!(prove_wallet(&f, 7).unwrap_err().contains("wallet_taken"));
+    f.user.set(1);
+    f.call(id::id_wallet_remove, json!({ "address": address })).unwrap();
+    f.user.set(2);
+    assert!(prove_wallet(&f, 7).is_ok(), "free again once removed");
+    f.agent.set(true);
+    assert!(prove_wallet(&f, 8).unwrap_err().contains("owner_only"));
+}
+
+#[test]
+fn a_proof_says_only_what_holds_and_anyone_with_its_id_can_check_it() {
+    let f = fake();
+    f.now.set(1_800_000_000);
+    f.put(maps::SANCTIONS, "current", br#"{"version":"ofac-3","addresses":["0xbad"]}"#).unwrap();
+    let prove = |claims: Value| f.call(id::id_prove, json!({ "claims": claims, "note": "for Acme onboarding" }));
+    assert!(prove(json!([{ "type": "registered" }])).unwrap_err().contains("no_profile"));
+    let profile = json!({ "kind": "business", "legal_name": "  PT  Contoh Maju ", "country": "id", "registration_number": "NIB-123", "tax_id": "01.234" });
+    let set = f.call(id::id_set, json!({ "base_version": 0, "profile": profile })).unwrap();
+    assert_eq!(set["identity"]["profile"]["legal_name"], "PT Contoh Maju");
+    assert_eq!(set["identity"]["profile"]["country"], "ID");
+    assert!(f.call(id::id_set, json!({ "base_version": 0, "profile": profile })).unwrap_err().contains("id_changed"));
+    prove_wallet(&f, 7).unwrap();
+    let (address, _) = sign_as(7, "");
+
+    assert!(prove(json!([{ "type": "country", "in": ["SG"] }])).unwrap_err().contains("claim_does_not_hold"), "a false claim is refused");
+    assert!(prove(json!([{ "type": "known_for_days", "at_least": 30 }])).unwrap_err().contains("claim_does_not_hold"));
+    let made = prove(json!([
+        { "type": "kind", "is": "business" },
+        { "type": "country", "in": ["ID", "SG"] },
+        { "type": "registered" },
+        { "type": "legal_name", "is": "pt contoh maju" },
+        { "type": "controls_wallet", "address": address },
+        { "type": "not_sanctioned" }
+    ]))
+    .unwrap();
+    let proof = &made["proof"];
+    let id = proof["id"].as_str().unwrap().to_string();
+    let bases: Vec<&str> = proof["claims"].as_array().unwrap().iter().map(|c| c["basis"].as_str().unwrap()).collect();
+    assert_eq!(bases, ["declared", "declared", "declared", "declared", "checked", "checked"]);
+    assert_eq!(proof["screening_version"], "ofac-3");
+    let text = proof.to_string();
+    assert!(!text.contains("NIB-123") && !text.contains("01.234"), "a proof never holds the profile: {text}");
+
+    // anyone, signed in or not
+    f.user.set(0);
+    let seen = f.call(id::id_verify, json!({ "id": id })).unwrap();
+    assert_eq!(seen["state"], "valid");
+    assert_eq!(seen["proof"]["did"], format!("did:t3n:{}", hex::encode([1u8; 20])));
+    assert!(f.call(id::id_verify, json!({ "id": "0000000000000000" })).unwrap_err().contains("not_found"));
+    f.user.set(1);
+    f.call(id::id_revoke, json!({ "id": id })).unwrap();
+    f.user.set(0);
+    assert_eq!(f.call(id::id_verify, json!({ "id": id })).unwrap()["state"], "revoked");
+    f.user.set(2);
+    assert!(f.call(id::id_get, json!({})).unwrap()["identity"]["profile"].is_null(), "only the owner reads the profile");
+}
+
+#[test]
+fn a_policy_can_pay_only_proven_wallets() {
+    let f = fake();
+    f.now.set(1_800_000_000);
+    f.put(maps::SANCTIONS, "current", br#"{"version":"ofac-3","addresses":[]}"#).unwrap();
+    // a vendor proves its wallet in its own account
+    f.user.set(2);
+    prove_wallet(&f, 7).unwrap();
+    let (proven, _) = sign_as(7, "");
+    let (unproven, _) = sign_as(8, "");
+    f.user.set(1);
+    let mut rules = json!({ "allowlist": [proven, unproven, "acme"], "limits": { "USDC": { "approve_above": 1000, "deny_above": 5000, "daily_max": 9000 } }, "verified_wallets_only": true });
+    f.policy(0, rules.clone()).unwrap();
+    assert_eq!(verdict(&f.pay("id-pay-1", &proven, 10)), ("allowed", "within_policy"));
+    assert_eq!(verdict(&f.pay("id-pay-2", &unproven, 10)), ("denied", "unverified_counterparty"));
+    assert_eq!(verdict(&f.pay("id-pay-3", "acme", 10)), ("denied", "unverified_counterparty"), "a name cannot be proven");
+    rules["verified_wallets_only"] = json!(false);
+    f.policy(1, rules).unwrap();
+    assert_eq!(verdict(&f.pay("id-pay-4", &unproven, 10)), ("allowed", "within_policy"));
+}
+
+#[test]
+fn documents_are_kept_sealed_for_their_owner_only() {
+    let f = fake();
+    let put = |v: Value| f.call(docs::doc_put, v);
+    let text = "Kontrak kerja Rina Kusuma, gaji 12.000.000";
+    let d = put(json!({ "name": "  Kontrak   Rina ", "source": "pdf", "text": text })).unwrap()["doc"].clone();
+    assert_eq!(d["name"], "Kontrak Rina");
+    assert_eq!(d["version"], 1);
+    let id = d["id"].as_str().unwrap().to_string();
+    assert_eq!(f.call(docs::doc_get, json!({ "id": id })).unwrap()["text"], text);
+    let list = f.call(docs::doc_list, json!({})).unwrap();
+    assert_eq!(list["docs"].as_array().unwrap().len(), 1);
+    assert!(list["docs"][0].get("text").is_none(), "the list has no texts");
+
+    // an edit needs the version it was read at
+    assert!(put(json!({ "id": id, "base_version": 0, "name": "x", "source": "paste", "text": "new" })).unwrap_err().contains("doc_changed"));
+    let e = put(json!({ "id": id, "base_version": 1, "name": "Kontrak", "source": "paste", "text": "baru" })).unwrap();
+    assert_eq!(e["doc"]["version"], 2);
+    assert_eq!(e["doc"]["created_at"], d["created_at"]);
+
+    assert!(put(json!({ "name": "x", "source": "exe", "text": "a" })).unwrap_err().contains("invalid_input"));
+    assert!(put(json!({ "name": "x", "source": "text", "text": "  " })).unwrap_err().contains("invalid_input"));
+    assert!(put(json!({ "name": "x", "source": "text", "text": "a".repeat(32 * 1024 + 1) })).unwrap_err().contains("too_large"));
+    assert!(put(json!({ "name": "big", "source": "text", "text": "a".repeat(32 * 1024) })).is_ok(), "exactly 32 KiB fits");
+
+    // an agent and another person get nothing
+    f.agent.set(true);
+    assert!(f.call(docs::doc_list, json!({})).unwrap_err().contains("owner_only"));
+    assert!(f.call(docs::doc_get, json!({ "id": id })).unwrap_err().contains("owner_only"));
+    f.agent.set(false);
+    f.user.set(2);
+    assert!(f.call(docs::doc_get, json!({ "id": id })).unwrap_err().contains("not_found"));
+    assert_eq!(f.call(docs::doc_list, json!({})).unwrap()["docs"], json!([]));
+    f.user.set(1);
+
+    assert!(!f.logs.borrow().join("\n").contains("Rina"), "never in a log");
+    assert_eq!(f.call(docs::doc_delete, json!({ "id": id })).unwrap()["deleted"], id);
+    assert!(f.call(docs::doc_get, json!({ "id": id })).unwrap_err().contains("not_found"));
+    assert!(!f.stored().contains("baru"), "the text is gone");
+    assert!(f.call(docs::doc_delete, json!({ "id": id })).unwrap_err().contains("not_found"));
+
+    for i in 0..49 {
+        put(json!({ "name": format!("d{i}"), "source": "text", "text": "x" })).unwrap();
+    }
+    assert!(put(json!({ "name": "one more", "source": "text", "text": "x" })).unwrap_err().contains("too_many_docs"));
 }

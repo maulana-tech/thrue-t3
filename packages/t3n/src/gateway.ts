@@ -1,6 +1,18 @@
 import { type BoundGrant, fanOutGrant, withContractVersion } from '@terminal3/t3n-sdk'
 import { type Call, GatewayError, type RetryOptions, retryRateLimited, toGatewayError } from './call.ts'
-import { AGENT_FUNCTIONS, type AgentFunction, contractName, type GatewayFunction, LLM_HOST, tenantHex, USER_FUNCTIONS } from './names.ts'
+import {
+  AGENT_FUNCTIONS,
+  type AgentFunction,
+  CHAIN_FUNCTIONS,
+  CHAIN_HOST,
+  contractName,
+  type GatewayFunction,
+  LLM_HOST,
+  MODEL_FUNCTIONS,
+  PUBLIC_FUNCTIONS,
+  tenantHex,
+  USER_FUNCTIONS,
+} from './names.ts'
 import type { Session } from './session.ts'
 
 export { RATE_LIMIT_WAITS_MS, type RetryOptions, retryRateLimited } from './call.ts'
@@ -28,7 +40,8 @@ const rows = (grantee: string, tenantDid: string, functions: readonly string[], 
           contract_id: contractName(tenantDid),
           scopes: [],
           // only the function that calls the model may reach the model
-          ...(fn === 'safe-llm-call' ? { allowed_hosts: [...new Set([LLM_HOST, ...hosts])] } : {}),
+          ...(MODEL_FUNCTIONS.includes(fn) ? { allowed_hosts: [...new Set([LLM_HOST, ...hosts])] } : {}),
+          ...(CHAIN_FUNCTIONS.includes(fn) ? { allowed_hosts: [CHAIN_HOST] } : {}),
           ...(days ? { window: validity(days) } : {}),
         },
         [fn],
@@ -56,6 +69,13 @@ export function agentGrants(
   return rows(agentDid, tenantDid, functions, { days, hosts })
 }
 
+/**
+ * The operator's own server (the sponsor agent): models for its users' calls, the public link functions, and payout
+ * confirmations, which read the chain. `hosts` are extra model hosts.
+ */
+export const sponsorGrants = (agentDid: string, tenantDid: string, { days = 89, hosts }: RowOptions = {}) =>
+  rows(agentDid, tenantDid, [...MODEL_FUNCTIONS, ...PUBLIC_FUNCTIONS, 'payout-confirm'], { days, hosts })
+
 /** `hosts` are the user's own model providers. T3N replaces a function's row, so hosts left out here are no longer allowed. */
 export async function allowGateway(session: Session, tenantDid: string, hosts?: readonly string[]): Promise<void> {
   try {
@@ -72,13 +92,16 @@ export async function allowModelHost(session: Session, tenantDid: string, host: 
   try {
     const { grants } = await session.client.getMemberDelegation()
     const now = Date.now() / 1000
-    covered = grants.some(
-      g =>
-        g.grantee === session.did &&
-        g.contract_id === contract &&
-        g.function === 'safe-llm-call' &&
-        g.allowed_hosts?.includes(host) &&
-        (g.window?.valid_until_secs ?? Number.POSITIVE_INFINITY) > now,
+    // every function that calls a model must reach the host
+    covered = MODEL_FUNCTIONS.every(fn =>
+      grants.some(
+        g =>
+          g.grantee === session.did &&
+          g.contract_id === contract &&
+          g.function === fn &&
+          g.allowed_hosts?.includes(host) &&
+          (g.window?.valid_until_secs ?? Number.POSITIVE_INFINITY) > now,
+      ),
     )
   } catch (e) {
     throw toGatewayError(e)
@@ -125,6 +148,17 @@ export async function revokeAgent(session: Session, tenantDid: string, agentDid:
   if (agentDid === session.did) throw new GatewayError('own_did', 'This is your own DID, not an agent')
   try {
     await session.client.removeMemberDelegationGrants([{ grantee: agentDid, contract_id: contractName(tenantDid) }])
+  } catch (e) {
+    throw toGatewayError(e)
+  }
+}
+
+/** Gives the operator's server its grants. Replaces what it had, like `allowAgent`. */
+export async function allowSponsor(session: Session, tenantDid: string, agentDid: string, options?: RowOptions): Promise<void> {
+  tenantHex(agentDid)
+  await revokeAgent(session, tenantDid, agentDid)
+  try {
+    await session.client.updateMemberDelegation(sponsorGrants(agentDid, tenantDid, options))
   } catch (e) {
     throw toGatewayError(e)
   }

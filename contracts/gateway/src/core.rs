@@ -27,6 +27,26 @@ pub mod maps {
     pub const SANCTIONS: &str = "tt-sanctions";
     /// Scheduled payments, by user.
     pub const SCHEDULES: &str = "tt-schedules";
+    /// Payment links, by user and code.
+    pub const LINKS: &str = "tt-links";
+    /// Which user a link code belongs to.
+    pub const LINK_CODES: &str = "tt-link-codes";
+    /// Transfers recorded for a link, newest first.
+    pub const LINK_PAYMENTS: &str = "tt-link-payments";
+    /// Transactions already claimed, by chain and hash.
+    pub const CHAIN_TXS: &str = "tt-chain-txs";
+    /// Lines of cleared payments that were paid on chain.
+    pub const PAYOUTS: &str = "tt-payouts";
+    /// Each person's own words to hide.
+    pub const TERMS: &str = "tt-terms";
+    pub const ID: &str = "tt-id";
+    pub const ID_WALLETS: &str = "tt-id-wallets";
+    pub const ID_PROOFS: &str = "tt-id-proofs";
+    pub const ID_PROOF_IDS: &str = "tt-id-proof-ids";
+    /// Each person's list of documents, without their texts.
+    pub const DOCS: &str = "tt-docs";
+    /// A document's text, by user and id.
+    pub const DOC_TEXTS: &str = "tt-doc-texts";
 }
 
 pub trait Host {

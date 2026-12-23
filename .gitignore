@@ -9,3 +9,5 @@ target/
 .wrangler/
 .dev.vars
 my-t3n-app/local-backup/
+.vercel
+.env*

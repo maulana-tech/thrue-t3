@@ -77,7 +77,7 @@ export function SignIn({
           {!sponsored && (
             <p className="mt-6 text-sm">
               First time here?{' '}
-              <Link href="/start" className="text-primary underline underline-offset-4">
+              <Link href="/docs/quickstart" className="text-primary underline underline-offset-4">
                 Get test credits and set up your wallet
               </Link>
             </p>

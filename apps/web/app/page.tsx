@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { ExploreSections } from '@/components/landing/explore-sections'
+import { Features } from '@/components/landing/features'
 import { LandingFX } from '@/components/landing/fx'
 import { GuardCards } from '@/components/landing/guard-cards'
 import { NetworkCircle } from '@/components/landing/network'
@@ -23,6 +24,8 @@ const USES = [
   ['Question a payroll run', 'Ask about the structure of a table without showing anyone its salaries.'],
   ['Give an agent a budget', 'It can request payments within your rules, and it stops where your approval starts.'],
   ['Share a contract for review', 'Find the forgotten key and the open withdrawal before somebody else does.'],
+  ['Keep the files you ask about', 'Seal a contract or a pay run once, then ask about it in a chat whenever you need to.'],
+  ['Get paid without a back office', 'Send an invoice or a link, and see it paid when the transfer lands on chain.'],
 ]
 
 export default function Landing() {
@@ -37,7 +40,7 @@ export default function Landing() {
             <NetworkCircle className="size-full" />
           </div>
           <div className="absolute inset-x-4 bottom-[8vh] md:inset-x-6">
-            <MonoLabel className="mb-5 text-white/80">Testnet prototype, not live yet</MonoLabel>
+            <MonoLabel className="mb-5 text-white/80">Live on the T3N testnet</MonoLabel>
             <h1 data-split className={`max-w-[46rem] ${H1}`}>
               Send finance text or code to an LLM. Keep the sensitive parts.
             </h1>
@@ -112,6 +115,22 @@ export default function Landing() {
           <GuardCards />
         </section>
 
+        <section id="features" data-tone="dark" className="scroll-mt-20 bg-ink px-4 pt-[14vh] pb-[16vh] md:px-6">
+          <div className="grid gap-10 md:grid-cols-2">
+            <div>
+              <MonoLabel className="text-white/90">In the app</MonoLabel>
+              <h2 data-split className={`mt-8 ${H2}`}>
+                Built on the guards.
+              </h2>
+            </div>
+            <p data-fade className={`max-w-[30rem] self-end text-white/90 md:justify-self-end ${BODY}`}>
+              Chat, documents, payroll, invoices and identity, each one a call to the same enclave. What the guards hide, check and refuse
+              holds for all of them.
+            </p>
+          </div>
+          <Features />
+        </section>
+
         <ExploreSections />
 
         <section id="uses" data-tone="dark" className="relative scroll-mt-20 overflow-hidden bg-cobalt px-4 py-[16vh] md:px-6">
@@ -143,7 +162,7 @@ export default function Landing() {
               <ArrowLink href="/app" tone="solid">
                 Open the app
               </ArrowLink>
-              <Link href="/start" className="mt-4 block text-sm underline underline-offset-4">
+              <Link href="/docs/quickstart" className="mt-4 block text-sm underline underline-offset-4">
                 Or set up your own account
               </Link>
             </div>
@@ -157,11 +176,14 @@ export default function Landing() {
           <nav aria-label="App" className="grid content-start gap-2 text-sm">
             <p className="mb-1 font-mono text-[11px] text-white/50 uppercase">App</p>
             {[
-              ['/app/ask', 'Ask a model'],
+              ['/app/chat', 'Chat'],
+              ['/app/documents', 'Documents'],
               ['/app/payments', 'Payments'],
+              ['/app/invoices', 'Invoices'],
+              ['/app/identity', 'Identity'],
               ['/app/scan', 'Scan code'],
               ['/app/history', 'History'],
-              ['/start', 'Getting started'],
+              ['/docs', 'Docs'],
               ['/usage', 'Usage'],
             ].map(([href, label]) => (
               <Link key={href} href={href} className="hover:underline">
@@ -174,6 +196,7 @@ export default function Landing() {
             {[
               ['#how', 'How it works'],
               ['#guards', 'Guards'],
+              ['#features', 'In the app'],
               ['#tour', 'Tour'],
               ['#redaction', 'What the model sees'],
               ['#developers', 'For agents'],
@@ -191,7 +214,7 @@ export default function Landing() {
             <Mark className="h-[clamp(1.8rem,4vw,4rem)]" />
             <span className="font-mono text-[clamp(1.5rem,4.4vw,4.5rem)] leading-none tracking-[0.12em] whitespace-nowrap">THRUE-TERM</span>
           </span>
-          <p className="font-mono text-[11px] text-white/50">Prototype on the T3N testnet. Do not use real customer data.</p>
+          <p className="font-mono text-[11px] text-white/50">Live on the T3N testnet. Test funds only; do not use real customer data.</p>
         </div>
       </footer>
     </div>

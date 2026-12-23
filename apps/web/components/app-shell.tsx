@@ -25,7 +25,10 @@ export function AppShell({ children, sidebarOpen }: { children: ReactNode; sideb
 
 function Content({ children }: { children: ReactNode }) {
   const { preview } = useSession()
-  const crumb = CRUMBS[usePathname()]
+  const path = usePathname()
+  const crumb = CRUMBS[path]
+  // the chat fills the page and shows its own notices
+  const full = path === '/app/chat'
   return (
     <SidebarInset>
       <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur-md">
@@ -46,14 +49,18 @@ function Content({ children }: { children: ReactNode }) {
           <ThemeToggle />
         </div>
       </header>
-      <main className="mx-auto grid w-full max-w-7xl flex-1 content-start gap-6 px-4 py-8 md:px-8">
-        {preview && (
-          <Banner tone="warn" role="status">
-            Preview with sample data. Nothing you see is real, nothing is sent, and the forms are locked.
-          </Banner>
-        )}
-        {children}
-      </main>
+      {full ? (
+        <main className="flex min-h-0 flex-1 flex-col">{children}</main>
+      ) : (
+        <main className="mx-auto grid w-full max-w-7xl flex-1 content-start gap-6 px-4 py-8 md:px-8">
+          {preview && (
+            <Banner tone="warn" role="status">
+              Preview with sample data. Nothing you see is real, nothing is sent, and the forms are locked.
+            </Banner>
+          )}
+          {children}
+        </main>
+      )}
     </SidebarInset>
   )
 }

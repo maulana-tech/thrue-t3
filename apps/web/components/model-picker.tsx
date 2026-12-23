@@ -2,12 +2,12 @@
 import { ask, parseEndpoint } from '@thrue/ai-guard/gateway'
 import { CheckIcon, PlugIcon } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
-import { Field, field, Options, Submit, TextInput, useAction } from '@/components/form'
+import { Field, Options, Submit, TextInput, useAction } from '@/components/form'
 import { Banner, Card } from '@/components/pieces'
 import { useSession } from '@/components/session'
 import { Button } from '@/components/ui/button'
+import { Choice } from '@/components/ui/choice'
 import { explain } from '@/lib/text'
-import { cn } from '@/lib/utils'
 
 const PROVIDERS = [
   { name: 'OpenAI', baseUrl: 'https://api.openai.com/v1' },
@@ -69,20 +69,13 @@ export function ModelPicker() {
           model && (
             <form onSubmit={submit} className="grid gap-5" autoComplete="off">
               <Field label="Provider" htmlFor="provider">
-                <select
+                <Choice
                   id="provider"
-                  className={cn(field, 'h-9')}
                   disabled={preview}
-                  value={known?.baseUrl ?? ''}
-                  onChange={e => setEndpoint(e.target.value)}
-                >
-                  <option value="">Other</option>
-                  {PROVIDERS.map(p => (
-                    <option key={p.name} value={p.baseUrl}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
+                  value={known?.baseUrl ?? 'other'}
+                  onChange={v => setEndpoint(v === 'other' ? '' : v)}
+                  options={[...PROVIDERS.map(p => ({ value: p.baseUrl, label: p.name })), { value: 'other', label: 'Other' }]}
+                />
               </Field>
               <Field
                 label="Endpoint URL"

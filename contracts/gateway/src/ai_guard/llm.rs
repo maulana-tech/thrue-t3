@@ -14,6 +14,8 @@ pub enum Preset {
     Invoice,
     Payroll,
     CodeReview,
+    /// A conversation about anything: personal data and secrets are hidden, amounts are kept.
+    General,
 }
 
 impl Preset {
@@ -22,6 +24,7 @@ impl Preset {
             "invoice" => Some(Preset::Invoice),
             "payroll" => Some(Preset::Payroll),
             "code-review" => Some(Preset::CodeReview),
+            "general" => Some(Preset::General),
             _ => None,
         }
     }
@@ -30,10 +33,15 @@ impl Preset {
             Preset::Invoice => "invoice",
             Preset::Payroll => "payroll",
             Preset::CodeReview => "code-review",
+            Preset::General => "general",
         }
     }
-    /// Amounts are redacted for finance text and kept for code.
+    /// Amounts are redacted for finance text and kept for code and conversation.
     pub fn amounts(self) -> bool {
+        matches!(self, Preset::Invoice | Preset::Payroll)
+    }
+    /// Blockchain addresses are hidden everywhere except in code, where they are usually contracts.
+    pub fn wallets(self) -> bool {
         self != Preset::CodeReview
     }
     fn role(self) -> &'static str {
@@ -41,6 +49,7 @@ impl Preset {
             Preset::Invoice => "You help a finance team with invoices, payments and related e-mail.",
             Preset::Payroll => "You help a finance team with payroll data.",
             Preset::CodeReview => "You review source code, with attention to payment and smart-contract risks.",
+            Preset::General => "You are a careful, helpful assistant.",
         }
     }
 }
@@ -142,6 +151,27 @@ pub fn request_body(target: &Target, preset: Preset, instruction: &str, data: &s
     if let Some(max_tokens) = target.tuning {
         body["max_tokens"] = json!(max_tokens);
         body["temperature"] = json!(0.2);
+    }
+    body.to_string().into_bytes()
+}
+
+const TOKENS: &str = "Tokens such as {{T3_REDACT_IBAN_1}} stand for values that were removed. Copy a token exactly when you refer to its value, \
+     never guess or describe the value, and never put a token in a link.";
+
+/// A conversation, every text already redacted. `turns` alternate between the person and the model and end with the
+/// person; `system` is the person's own standing instruction, if any.
+pub fn chat_body(target: &Target, preset: Preset, system: Option<&str>, turns: &[(&str, String)]) -> Vec<u8> {
+    let mut prompt = format!("{} {TOKENS} Answer in the language of the last message.", preset.role());
+    if let Some(s) = system {
+        prompt.push_str("\n\nThe person's own instructions for this conversation:\n");
+        prompt.push_str(s);
+    }
+    let mut messages = vec![json!({ "role": "system", "content": prompt })];
+    messages.extend(turns.iter().map(|(role, content)| json!({ "role": role, "content": content })));
+    let mut body = json!({ "model": target.model, "stream": false, "messages": messages });
+    if let Some(max_tokens) = target.tuning {
+        body["max_tokens"] = json!(max_tokens);
+        body["temperature"] = json!(0.3);
     }
     body.to_string().into_bytes()
 }

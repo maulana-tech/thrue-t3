@@ -20,7 +20,7 @@ export default function HistoryPage() {
   const error = first.error ?? more.error
   return (
     <>
-      <PageHeader label="Audit" title="Every call, without its content">
+      <PageHeader label="Account" title="Every call, without its content">
         Entries hold the time, the result and what kind of values were found. They never hold the values.
       </PageHeader>
       {error && <Banner tone="bad">{error}</Banner>}

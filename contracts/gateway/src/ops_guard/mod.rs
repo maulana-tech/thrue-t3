@@ -63,29 +63,29 @@ pub(crate) struct GuardInput {
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct Receipt {
-    request_id: String,
-    decision: Decision,
-    reason: String,
+    pub(crate) request_id: String,
+    pub(crate) decision: Decision,
+    pub(crate) reason: String,
     /// The lines that caused a denial.
-    issues: Vec<Issue>,
-    purpose: Purpose,
-    reference: Option<String>,
-    currency: String,
-    lines: Vec<Line>,
-    total_minor: u64,
+    pub(crate) issues: Vec<Issue>,
+    pub(crate) purpose: Purpose,
+    pub(crate) reference: Option<String>,
+    pub(crate) currency: String,
+    pub(crate) lines: Vec<Line>,
+    pub(crate) total_minor: u64,
     /// 0 when there was no policy.
-    policy_version: u32,
+    pub(crate) policy_version: u32,
     /// The sanctions list used, if one was loaded.
-    screening_version: Option<String>,
-    requested_by: String,
-    requested_at: u64,
-    expires_at: Option<u64>,
-    resolved_at: Option<u64>,
+    pub(crate) screening_version: Option<String>,
+    pub(crate) requested_by: String,
+    pub(crate) requested_at: u64,
+    pub(crate) expires_at: Option<u64>,
+    pub(crate) resolved_at: Option<u64>,
 }
 
 impl Receipt {
     /// Still allowed to lead to a payment.
-    fn live(&self, now: u64) -> bool {
+    pub(crate) fn live(&self, now: u64) -> bool {
         match self.decision {
             Decision::Allowed | Decision::Approved => true,
             Decision::ApprovalRequired => self.expires_at.is_some_and(|t| now <= t),
@@ -183,6 +183,14 @@ pub fn guard_action(h: &impl Host, input: Option<&[u8]>) -> Reply {
     receipt_reply(h, &receipt, audit_ref)
 }
 
+/// Which lines pay a proven wallet; only read when the policy asks for it.
+fn proven_lines(h: &impl Host, policy: Option<&Policy>, lines: &[Line]) -> Result<Vec<bool>, String> {
+    if !policy.is_some_and(|p| p.rules.verified_wallets_only) {
+        return Ok(Vec::new());
+    }
+    lines.iter().map(|l| crate::id::proven(h, &l.counterparty)).collect()
+}
+
 /// The decision itself, shared by guard-action and the scheduler. The audit reference is None for a repeated request.
 pub(crate) fn guard(h: &impl Host, c: &Caller, req: GuardInput) -> Result<(Receipt, Option<String>), String> {
     let key = format!("{}:{}", c.subject, req.request_id);
@@ -203,7 +211,8 @@ pub(crate) fn guard(h: &impl Host, c: &Caller, req: GuardInput) -> Result<(Recei
     };
     let agent_did = agent.as_ref().map(|a| format!("did:t3n:{a}"));
     let call = agent_did.as_deref().map(|did| AgentCall { did, spent: agent_spent });
-    let mut verdict = rules::decide_for(policy.as_ref(), sanctions.as_ref(), &req.currency, &req.lines, spent, call);
+    let proven = proven_lines(h, policy.as_ref(), &req.lines)?;
+    let mut verdict = rules::decide_for(policy.as_ref(), sanctions.as_ref(), &req.currency, &req.lines, spent, call, &proven);
     let reference = reference_key(&c.subject, &req);
     if let (Some(k), true) = (&reference, verdict.decision != Decision::Denied) {
         if let Some(holder) = load::<String>(h, maps::REFERENCES, k)? {
@@ -282,7 +291,8 @@ pub fn resolve_action(h: &impl Host, input: Option<&[u8]>) -> Reply {
             None => 0,
         };
         let call = agent.as_ref().map(|_| AgentCall { did: &r.requested_by, spent: agent_spent });
-        let mut verdict = rules::decide_for(policy.as_ref(), sanctions.as_ref(), &r.currency, &r.lines, spent, call);
+        let proven = proven_lines(h, policy.as_ref(), &r.lines)?;
+        let mut verdict = rules::decide_for(policy.as_ref(), sanctions.as_ref(), &r.currency, &r.lines, spent, call, &proven);
         // the owner approving is the approval the rules asked for
         if verdict.decision == Decision::ApprovalRequired {
             verdict.decision = Decision::Allowed;

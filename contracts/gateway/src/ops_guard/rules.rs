@@ -58,6 +58,9 @@ pub struct Rules {
     /// Every request an agent makes waits for the owner, however small.
     #[serde(default)]
     pub agents_need_approval: bool,
+    /// Pay only wallets whose holder proved control of them in Thrue-Term (identity). Names cannot be proven.
+    #[serde(default)]
+    pub verified_wallets_only: bool,
 }
 
 fn valid_did(d: &str) -> bool {
@@ -200,11 +203,20 @@ pub struct AgentCall<'a> {
 /// that was not cleared. `spent` is what the day already holds. Anything the policy does not cover is denied.
 /// Counterparties in `lines` must be normalised.
 pub fn decide(policy: Option<&Policy>, sanctions: Option<&Sanctions>, currency: &str, lines: &[Line], spent: u64) -> Verdict {
-    decide_for(policy, sanctions, currency, lines, spent, None)
+    decide_for(policy, sanctions, currency, lines, spent, None, &[])
 }
 
-/// [`decide`], with the agent's own limits when an agent asks.
-pub fn decide_for(policy: Option<&Policy>, sanctions: Option<&Sanctions>, currency: &str, lines: &[Line], spent: u64, agent: Option<AgentCall>) -> Verdict {
+/// [`decide`], with the agent's own limits when an agent asks. `proven[i]` says whether line i's counterparty is a
+/// wallet someone proved control of; it is read only when the policy asks for verified wallets.
+pub fn decide_for(
+    policy: Option<&Policy>,
+    sanctions: Option<&Sanctions>,
+    currency: &str,
+    lines: &[Line],
+    spent: u64,
+    agent: Option<AgentCall>,
+    proven: &[bool],
+) -> Verdict {
     let verdict = |decision, reason| Verdict { decision, reason, issues: Vec::new() };
     let Some(policy) = policy else { return verdict(Decision::Denied, "no_policy") };
     if policy.rules.paused {
@@ -219,6 +231,8 @@ pub fn decide_for(policy: Option<&Policy>, sanctions: Option<&Sanctions>, curren
             "sanctioned"
         } else if policy.rules.allowlist.binary_search(&l.counterparty).is_err() {
             "counterparty_not_allowed"
+        } else if policy.rules.verified_wallets_only && !proven.get(i).copied().unwrap_or(false) {
+            "unverified_counterparty"
         } else if l.amount_minor > limit.deny_above {
             "above_limit"
         } else if policy

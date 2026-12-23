@@ -20,6 +20,13 @@ interface contracts {
 
   // ai-guard (scope B)
   safe-llm-call:  func(req: generic-input) -> result<list<u8>, string>;
+  safe-chat:      func(req: generic-input) -> result<list<u8>, string>;
+  terms-get:      func(req: generic-input) -> result<list<u8>, string>;
+  terms-set:      func(req: generic-input) -> result<list<u8>, string>;
+  doc-list:       func(req: generic-input) -> result<list<u8>, string>;
+  doc-get:        func(req: generic-input) -> result<list<u8>, string>;
+  doc-put:        func(req: generic-input) -> result<list<u8>, string>;
+  doc-delete:     func(req: generic-input) -> result<list<u8>, string>;
   // sec-guard (scope C)
   scan:           func(req: generic-input) -> result<list<u8>, string>;
   // ops-guard (scope A)
@@ -33,6 +40,25 @@ interface contracts {
   schedule-delete: func(req: generic-input) -> result<list<u8>, string>;
   run-due:         func(req: generic-input) -> result<list<u8>, string>;
   due-users:       func(req: generic-input) -> result<list<u8>, string>;
+  // Payment links
+  link-create:     func(req: generic-input) -> result<list<u8>, string>;
+  link-list:       func(req: generic-input) -> result<list<u8>, string>;
+  link-close:      func(req: generic-input) -> result<list<u8>, string>;
+  link-payments:   func(req: generic-input) -> result<list<u8>, string>;
+  link-get:        func(req: generic-input) -> result<list<u8>, string>;
+  link-pay:        func(req: generic-input) -> result<list<u8>, string>;
+  // Payouts of cleared payments
+  payout-confirm:  func(req: generic-input) -> result<list<u8>, string>;
+  payouts:         func(req: generic-input) -> result<list<u8>, string>;
+
+  id-get:           func(req: generic-input) -> result<list<u8>, string>;
+  id-set:           func(req: generic-input) -> result<list<u8>, string>;
+  id-wallet-add:    func(req: generic-input) -> result<list<u8>, string>;
+  id-wallet-remove: func(req: generic-input) -> result<list<u8>, string>;
+  id-prove:         func(req: generic-input) -> result<list<u8>, string>;
+  id-proofs:        func(req: generic-input) -> result<list<u8>, string>;
+  id-revoke:        func(req: generic-input) -> result<list<u8>, string>;
+  id-verify:        func(req: generic-input) -> result<list<u8>, string>;
   // Audit
   history:        func(req: generic-input) -> result<list<u8>, string>;
   stats:          func(req: generic-input) -> result<list<u8>, string>;

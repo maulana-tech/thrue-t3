@@ -6,9 +6,13 @@ import { formatTime, label } from '@/lib/text'
 
 const ACTION: Record<AuditEntry['action'], string> = {
   safe_llm_call: 'Asked a model',
+  safe_chat: 'Chatted with a model',
   scan: 'Scanned code',
   guard_action: 'Payment request',
   resolve_action: 'Approval decision',
+  link_payment: 'Payment link paid',
+  payout: 'Payroll line paid',
+  id_proof: 'Identity proof made',
 }
 const TONE: Record<string, 'ok' | 'warn' | 'neutral'> = {
   ok: 'ok',
@@ -18,6 +22,9 @@ const TONE: Record<string, 'ok' | 'warn' | 'neutral'> = {
   denied: 'neutral',
   rejected: 'neutral',
   expired: 'neutral',
+  paid: 'ok',
+  outside_terms: 'warn',
+  issued: 'ok',
 }
 
 export function Counts({ counts }: { counts: Count[] }) {

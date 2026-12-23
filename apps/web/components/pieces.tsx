@@ -142,7 +142,7 @@ export function Banner({
   return (
     <div
       className={cn(
-        'flex items-start gap-3 rounded-lg px-4 py-3 text-sm [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:shrink-0',
+        'flex items-start gap-3 rounded-lg px-4 py-3 text-sm animate-in fade-in-0 slide-in-from-top-1 duration-300 [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:shrink-0',
         BANNER_TONE[tone],
         className,
       )}
