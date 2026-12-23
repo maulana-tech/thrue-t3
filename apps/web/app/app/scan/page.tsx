@@ -11,6 +11,7 @@ import {
   UploadIcon,
   XIcon,
 } from 'lucide-react'
+import Link from 'next/link'
 import { type DragEvent, type FormEvent, useEffect, useRef, useState } from 'react'
 import { Field, Options, Submit, TextArea, TextInput } from '@/components/form'
 import { Banner, Card, Empty, PageHeader } from '@/components/pieces'
@@ -335,7 +336,15 @@ export default function ScanPage() {
 
   return (
     <>
-      <PageHeader label="Protect" title="Check code before you share it">
+      <PageHeader
+        label="Protect"
+        title="Check code before you share it"
+        actions={
+          <Link href="/docs/scan-your-project" className="font-mono text-xs text-primary underline-offset-4 hover:underline">
+            From your terminal: thrue-scan --enclave →
+          </Link>
+        }
+      >
         Finds leaked secrets, personal data and risky payment code. The code is read in your browser, checked in the enclave, not stored and
         not sent to a model.
       </PageHeader>

@@ -60,7 +60,7 @@ export function WalletLoginProvider({ children }: { children: ReactNode }) {
         appearance: {
           theme: 'light',
           accentColor: '#0647b3',
-          landingHeader: 'Sign in to Thrue-Term',
+          landingHeader: 'Sign in to Thrue-T3',
           loginMessage: 'With e-mail, Google, a passkey or your own wallet.',
           walletChainType: 'ethereum-only',
         },

@@ -36,7 +36,7 @@ export default function Overview() {
       {sponsored && (
         <Banner tone="info" className="flex flex-wrap items-center justify-between gap-3">
           <span>
-            You are on the trial: Thrue-Term pays for your calls through its own agent. Sign in with your own T3N wallet to keep your data
+            You are on the trial: Thrue-T3 pays for your calls through its own agent. Sign in with your own T3N wallet to keep your data
             under your own account. Test credits are free.
           </span>
           <span className="flex shrink-0 gap-2">

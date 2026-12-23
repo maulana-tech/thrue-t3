@@ -8,7 +8,7 @@ export const DOCS: DocGroup[] = [
   {
     title: 'Getting started',
     pages: [
-      { slug: '', title: 'Introduction', summary: 'What Thrue-Term is, and what it promises and does not.' },
+      { slug: '', title: 'Introduction', summary: 'What Thrue-T3 is, and what it promises and does not.' },
       { slug: 'quickstart', title: 'Quickstart', summary: 'From nothing to your first private question, in five minutes.' },
       {
         slug: 'concepts',
@@ -65,6 +65,11 @@ export const DOCS: DocGroup[] = [
     title: 'Protect',
     pages: [
       { slug: 'scan', title: 'Scan code', summary: 'Find leaked keys, personal data and risky payment code, without a model.' },
+      {
+        slug: 'scan-your-project',
+        title: 'Scan your T3 project',
+        summary: 'One command with your T3N key: leaked keys and payment risks, before you push.',
+      },
       {
         slug: 'watchdog',
         title: 'Watchdog (coming soon)',

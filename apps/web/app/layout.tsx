@@ -8,7 +8,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: { default: 'Thrue-Term', template: '%s · Thrue-Term' },
+  title: { default: 'Thrue-T3', template: '%s · Thrue-T3' },
   description: 'Send finance text or code to an LLM without sending the sensitive parts that were detected.',
 }
 

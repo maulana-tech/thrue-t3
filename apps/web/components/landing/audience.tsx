@@ -1,7 +1,7 @@
 import { BotIcon, FileWarningIcon, KeyRoundIcon, MailWarningIcon } from 'lucide-react'
 import Link from 'next/link'
 
-// Who Thrue-Term is for, by how much a company has to protect. Claims stay qualitative: no figures we cannot source.
+// Who Thrue-T3 is for, by how much a company has to protect. Claims stay qualitative: no figures we cannot source.
 
 const THREATS = [
   {
@@ -86,7 +86,7 @@ export function Audience() {
             and every new agent is one more place for that data to leak.
           </p>
           <p data-fade>
-            <strong className="font-medium text-ink">Thrue-Term is a private layer between your team, AI and money.</strong> It runs in a
+            <strong className="font-medium text-ink">Thrue-T3 is a private layer between your team, AI and money.</strong> It runs in a
             confidential enclave, so the data stays sealed even from the people who run the servers, and the rules are kept by code, not by
             trust.
           </p>

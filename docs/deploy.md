@@ -1,6 +1,6 @@
-# Deploying Thrue-Term
+# Deploying Thrue-T3
 
-Thrue-Term has no backend server of its own. The guards run as one contract on T3N; everything else only reaches it.
+Thrue-T3 has no backend server of its own. The guards run as one contract on T3N; everything else only reaches it.
 
 There are two ways to sign in:
 
@@ -173,7 +173,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: OWNER/thrue-t3/packages/scan-cli@main
+      - uses: maulana-tech/thrue-t3/packages/scan-cli@main
         with:
           fail-on: high
 ```

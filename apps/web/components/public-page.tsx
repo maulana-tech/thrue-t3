@@ -8,7 +8,7 @@ export function PublicPage({ label, title, lead, children }: { label: string; ti
     <div className="min-h-svh bg-background">
       <header className="theme-light bg-cobalt text-white">
         <div className="flex items-center justify-between gap-4 px-4 py-4 md:px-6 md:py-5">
-          <Link href="/" aria-label="Thrue-Term home">
+          <Link href="/" aria-label="Thrue-T3 home">
             <Wordmark />
           </Link>
           <nav aria-label="Main" className="flex items-center gap-6 text-[15px]">

@@ -1,6 +1,6 @@
 # thrue-scan
 
-Finds leaked secrets, personal data and risky payment code before you share or merge it. It runs the Thrue-Term
+Finds leaked secrets, personal data and risky payment code before you share or merge it. It runs the Thrue-T3
 sec-guard rules: the same Rust code that runs in the T3N enclave, compiled to WebAssembly.
 
 ```sh
@@ -34,18 +34,37 @@ new ones fail.
 
 ## In the T3N enclave
 
-Set `THRUE_TENANT_DID`, then either a wallet key in `T3N_API_KEY`, or an agent's key in `THRUE_AGENT_KEY` with
-`THRUE_OWNER_DID`, the user who allowed that agent to scan. Code is sent in batches below 32 KiB.
+With `--enclave` the same rules run inside the Thrue-T3 gateway on T3N, and the call is recorded in your own history
+there: counts by type, never the code.
+
+```sh
+export T3N_API_KEY=…        # your T3N key; free test credits at https://www.terminal3.io/claim-page
+npx thrue-scan --enclave
+```
+
+That is all it needs: the public gateway is the default (`THRUE_TENANT_DID` points at another one). A scan reaches no
+host outside the enclave, so it asks for no permission and writes nothing but its audit entry. Each call needs 10,000
+credits available and uses far fewer. Code is sent in batches below 32 KiB, sealed to the enclave.
+
+For CI without a personal key, give an agent's key in `THRUE_AGENT_KEY` and, in `THRUE_OWNER_DID`, the account that
+allowed that agent to scan.
 
 ## GitHub Action
 
 ```yaml
-- uses: actions/checkout@v4
-  with:
-    fetch-depth: 0
-- uses: OWNER/thrue-t3/packages/scan-cli@main
-  with:
-    fail-on: high
+permissions:
+  contents: read
+  security-events: write # for the SARIF upload
+steps:
+  - uses: actions/checkout@v4
+    with:
+      fetch-depth: 0
+  - uses: maulana-tech/thrue-t3/packages/scan-cli@thrue-scan-v0.2.0
+    with:
+      fail-on: high
+      # enclave: "true"
+    # env:
+    #   T3N_API_KEY: ${{ secrets.T3N_API_KEY }}
 ```
 
-Inputs: `mode`, `fail-on`, `changed-only`, `sarif`, `enclave`.
+Inputs: `mode`, `fail-on`, `changed-only`, `sarif`, `enclave`. In a pull request only the changed files are scanned.

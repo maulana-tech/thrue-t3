@@ -187,7 +187,7 @@ export function Wordmark({ className }: { className?: string }) {
   return (
     <span className={cn('inline-flex items-center gap-2.5', className)}>
       <Mark />
-      <span className="font-mono text-[15px] tracking-[0.2em] whitespace-nowrap">THRUE-TERM</span>
+      <span className="font-mono text-[15px] tracking-[0.2em] whitespace-nowrap">THRUE-T3</span>
     </span>
   )
 }

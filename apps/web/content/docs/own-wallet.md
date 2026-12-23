@@ -22,7 +22,7 @@ Open the [Terminal 3 claim page](https://www.terminal3.io/claim-page) and sign i
 
 The credits belong to the new key, not to a wallet you already have. In MetaMask, open the account list, choose to add an account, then import it with its private key.
 
-Use this account for testing only and never send money to it. Type the key into your wallet and nowhere else. Thrue-Term will never ask you for it.
+Use this account for testing only and never send money to it. Type the key into your wallet and nowhere else. Thrue-T3 will never ask you for it.
 
 ## 3. Sign in
 

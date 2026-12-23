@@ -2,7 +2,7 @@
 
 ## The enclave
 
-An enclave is a sealed part of a processor (Intel TDX here) that the people who run the machine cannot look into. The T3N network runs contracts in enclaves and keeps each contract's storage encrypted with keys only the enclave holds. Thrue-Term is one such contract, `thrue-gateway`.
+An enclave is a sealed part of a processor (Intel TDX here) that the people who run the machine cannot look into. The T3N network runs contracts in enclaves and keeps each contract's storage encrypted with keys only the enclave holds. Thrue-T3 is one such contract, `thrue-gateway`.
 
 ## The contract
 

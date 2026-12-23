@@ -2,7 +2,7 @@
 
 Copied from ELISE (`packages/ai-guard`, commit `874bf4a`), without the remediation module. It is the reference for the Rust detectors in the T3N contract and the source of their first test cases.
 
-**This is not the Thrue-Term security boundary.** It runs in ordinary Node, so raw text is visible to the server. Do not route Gateway traffic through it: masking must happen inside the enclave (see `PRD.md`).
+**This is not the Thrue-T3 security boundary.** It runs in ordinary Node, so raw text is visible to the server. Do not route Gateway traffic through it: masking must happen inside the enclave (see `PRD.md`).
 
 - `secrets.ts`: masks keys, tokens, passwords, e-mail, phone and 16-digit numbers; checks model output for leaks
 - `privacy.ts`: replaces values with placeholders and restores them; fences untrusted text

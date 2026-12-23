@@ -19,7 +19,7 @@ Use it :: Open it, edit it, or send it to a quick task or a chat.
 
 You can also choose **New** and paste a text.
 
-> A **scanned PDF** holds pictures of pages, not text, so there is nothing to read. Thrue-Term says so instead of saving an empty document. Run it through OCR first.
+> A **scanned PDF** holds pictures of pages, not text, so there is nothing to read. Thrue-T3 says so instead of saving an empty document. Run it through OCR first.
 
 ## Limits
 

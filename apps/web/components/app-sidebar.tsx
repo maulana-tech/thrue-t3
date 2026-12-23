@@ -83,27 +83,27 @@ const GROUPS: { label: string; items: Item[] }[] = [
 ]
 
 /** The page header label of each page: the group it sits in. */
-export const SECTION: Record<string, string> = Object.fromEntries(GROUPS.flatMap(g => g.items.map(i => [i.href, g.label || 'Thrue-Term'])))
+export const SECTION: Record<string, string> = Object.fromEntries(GROUPS.flatMap(g => g.items.map(i => [i.href, g.label || 'Thrue-T3'])))
 
 export const CRUMBS: Record<string, [group: string, title: string]> = Object.fromEntries(
-  GROUPS.flatMap(g => g.items.map(i => [i.href, [g.label || 'Thrue-Term', i.title]])),
+  GROUPS.flatMap(g => g.items.map(i => [i.href, [g.label || 'Thrue-T3', i.title]])),
 )
 
 export function AppSidebar() {
   const path = usePathname()
   const { setOpenMobile } = useSidebar()
   return (
-    <Sidebar title="Menu" description="Thrue-Term" closeLabel="Close menu">
+    <Sidebar title="Menu" description="Thrue-T3" closeLabel="Close menu">
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton size="lg" asChild tooltip="Thrue-Term">
+            <SidebarMenuButton size="lg" asChild tooltip="Thrue-T3">
               <Link href="/">
                 <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-cobalt text-white">
                   <Mark className="h-4" />
                 </span>
                 <span className="grid min-w-0 flex-1 text-left text-sm leading-tight">
-                  <span className="truncate font-semibold">Thrue-Term</span>
+                  <span className="truncate font-semibold">Thrue-T3</span>
                   <span className="truncate font-mono text-[10px] tracking-wide text-sidebar-foreground/60 uppercase">T3N testnet</span>
                 </span>
               </Link>

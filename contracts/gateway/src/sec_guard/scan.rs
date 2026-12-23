@@ -68,7 +68,7 @@ pub fn scan_file(path: &str, code: &str, mode: Mode, terms: &[String]) -> Report
             Mode::Finance => false,
             Mode::All => true,
         };
-        if let (true, Some((severity, message))) = (wanted, describe(s.kind, &code[s.start..s.end])) {
+        if let (true, Some((severity, message))) = (wanted, describe(s.kind, &code[s.start..s.end], line_text(code, &lines, s.start))) {
             found.push((lines.of(s.start), (s.kind.label(), severity, message)));
         }
     }
@@ -91,13 +91,15 @@ pub fn scan_file(path: &str, code: &str, mode: Mode, terms: &[String]) -> Report
 }
 
 /// Severity and message, or nothing for a value that is hidden but normal in code.
-fn describe(kind: Kind, value: &str) -> Option<(&'static str, &'static str)> {
+fn describe(kind: Kind, value: &str, line: &str) -> Option<(&'static str, &'static str)> {
     Some(match kind {
-        Kind::PrivateKey => ("critical", "Private key, or a 32-byte hex value that looks like one"),
+        Kind::PrivateKey if is_hex32(value) => return hex32(value, line),
+        Kind::PrivateKey => ("critical", "Private key"),
         Kind::SeedPhrase => ("critical", "Wallet seed phrase"),
         Kind::ApiKey => ("critical", "API key"),
         Kind::Password => ("high", "Password written in the source"),
         Kind::Jwt | Kind::Token => ("high", "Access token"),
+        Kind::Secret if !secret_like(value) => return None,
         Kind::Secret => ("high", "Value assigned to a secret-looking name"),
         Kind::HighEntropy => ("high", "Random-looking string: a key or token without a known prefix"),
         Kind::Iban => ("high", "Personal data: bank account (IBAN)"),
@@ -115,6 +117,120 @@ fn describe(kind: Kind, value: &str) -> Option<(&'static str, &'static str)> {
         Kind::Custom => ("medium", "A value you asked to keep out"),
         Kind::Wallet | Kind::Amount => return None,
     })
+}
+
+/// A value after a secret-looking name that could be a secret. Comments and docs are full of names followed by a
+/// placeholder (`…`), a command (`secret put AGENT_API_KEY`), a reference (`payment.token`) or a contract address.
+fn secret_like(value: &str) -> bool {
+    let v = value.trim_matches(|c: char| !c.is_ascii_alphanumeric());
+    let alnum = v.chars().filter(char::is_ascii_alphanumeric).count();
+    let address = v.len() == 42 && v.starts_with("0x") && v[2..].bytes().all(|b| b.is_ascii_hexdigit());
+    let has_digit = v.bytes().any(|b| b.is_ascii_digit());
+    alnum >= 4 && !v.contains(char::is_whitespace) && !address && (has_digit || v.len() >= 20)
+}
+
+fn line_text<'a>(code: &'a str, lines: &Lines, at: usize) -> &'a str {
+    let (from, to) = lines.range(lines.of(at));
+    &code[from..to]
+}
+
+fn hex_digits(value: &str) -> &str {
+    value.strip_prefix("0x").or_else(|| value.strip_prefix("0X")).unwrap_or(value)
+}
+
+fn is_hex32(value: &str) -> bool {
+    hex_digits(value).len() == 64
+}
+
+/// Keys everyone has: the web3.js documentation key and the first two Hardhat and Anvil accounts.
+const PUBLIC_TEST_KEYS: [&str; 3] = [
+    "4c0883a69102937d6231471b5dbb6204fe5129617082792ae468d01a3f362318",
+    "ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80",
+    "59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d",
+];
+
+/// Event topics and storage slots that every EVM project uses: hashes of public names, computed here rather than copied.
+fn public_constants() -> Vec<String> {
+    use sha3::{Digest as _, Keccak256};
+    let keccak = |s: &str| -> [u8; 32] { Keccak256::digest(s.as_bytes()).into() };
+    let mut out: Vec<[u8; 32]> = [
+        "Transfer(address,address,uint256)",
+        "Approval(address,address,uint256)",
+        "ApprovalForAll(address,address,bool)",
+        "TransferSingle(address,address,address,uint256,uint256)",
+        "TransferBatch(address,address,address,uint256[],uint256[])",
+        "OwnershipTransferred(address,address)",
+        "Upgraded(address)",
+        "",
+    ]
+    .iter()
+    .map(|s| keccak(s))
+    .collect();
+    // EIP-1967 slots are the hash minus one
+    for name in ["eip1967.proxy.implementation", "eip1967.proxy.admin", "eip1967.proxy.beacon"] {
+        let mut h = keccak(name);
+        for b in h.iter_mut().rev() {
+            let (v, borrow) = b.overflowing_sub(1);
+            *b = v;
+            if !borrow {
+                break;
+            }
+        }
+        out.push(h);
+    }
+    out.iter().map(hex::encode).collect()
+}
+
+/// The words of a line: `TRANSFER_TOPIC`, `txHash` and `private-key` give transfer, topic, tx, hash, private, key.
+fn words(line: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut word = String::new();
+    let mut prev_lower = false;
+    for c in line.chars() {
+        if c.is_ascii_alphanumeric() {
+            if c.is_ascii_uppercase() && prev_lower && !word.is_empty() {
+                out.push(std::mem::take(&mut word));
+            }
+            prev_lower = c.is_ascii_lowercase();
+            word.push(c.to_ascii_lowercase());
+        } else {
+            prev_lower = false;
+            if !word.is_empty() {
+                out.push(std::mem::take(&mut word));
+            }
+        }
+    }
+    if !word.is_empty() {
+        out.push(word);
+    }
+    out
+}
+
+const KEY_WORDS: [&str; 12] = ["key", "private", "priv", "privkey", "privatekey", "pk", "secret", "mnemonic", "seed", "signer", "signing", "wallet"];
+const HASH_WORDS: [&str; 16] =
+    ["hash", "topic", "topics", "slot", "role", "selector", "digest", "root", "merkle", "txid", "tx", "txhash", "commitment", "event", "keccak", "sha256"];
+
+/// A 32-byte hex value in code is either a key or one of the many hashes that look the same; the line's own words say which.
+fn hex32(value: &str, line: &str) -> Option<(&'static str, &'static str)> {
+    let hex = hex_digits(value).to_ascii_lowercase();
+    let mut distinct: Vec<u8> = hex.bytes().collect();
+    distinct.sort_unstable();
+    distinct.dedup();
+    // bytes32(0) and type(uint256).max
+    if distinct.len() <= 2 || public_constants().contains(&hex) {
+        return None;
+    }
+    if PUBLIC_TEST_KEYS.contains(&hex.as_str()) {
+        return Some(("medium", "A well-known public test key: anyone holds it, so never send funds to its address"));
+    }
+    let named: Vec<String> = words(&line.replace(value, " "));
+    if named.iter().any(|w| KEY_WORDS.contains(&w.as_str())) {
+        return Some(("critical", "Private key"));
+    }
+    if named.iter().any(|w| HASH_WORDS.contains(&w.as_str())) {
+        return Some(("medium", "32-byte hex value named as a hash: check that it is not a key"));
+    }
+    Some(("high", "32-byte hex value: a private key or a hash. Name it so a reader can tell"))
 }
 
 struct Lines {

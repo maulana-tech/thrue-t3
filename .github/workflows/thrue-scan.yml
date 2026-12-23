@@ -1,4 +1,4 @@
-# Thrue-Term scans its own pull requests with its own scanner (packages/scan-cli). Rules for this repository are in
+# Thrue-T3 scans its own pull requests with its own scanner (packages/scan-cli). Rules for this repository are in
 # .thrue-scan.json at the root.
 name: thrue-scan
 

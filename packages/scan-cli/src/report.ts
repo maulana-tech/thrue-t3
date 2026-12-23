@@ -15,6 +15,8 @@ export type Summary = {
   skipped: number
   rulesVersion: string
   where: 'local' | 'enclave'
+  /** An enclave run: the audit entries it wrote, and whose history they are in. */
+  audit?: { refs: string[]; account?: string }
 }
 
 export function text(s: Summary): string {
@@ -30,6 +32,11 @@ export function text(s: Summary): string {
       `${s.ignored ? `, ${s.ignored} ignored` : ''}${s.skipped ? `, ${s.skipped} files skipped` : ''}. Rules ${s.rulesVersion}.`,
   )
   if (s.truncated) out.push('Some files had more findings than are listed.')
+  if (s.audit?.refs.length) {
+    const who = s.audit.account ? ` of ${s.audit.account}` : ''
+    out.push(`Recorded in the history${who}: ${s.audit.refs.join(', ')}. It holds the counts, never the code.`)
+    out.push('See it under Account › Activity at https://thrue-seven.vercel.app/app, signed in with the same key.')
+  }
   if (!s.findings.length) out.push('No known pattern was found. That is not proof the code is safe.')
   return out.join('\n')
 }

@@ -75,7 +75,7 @@ export function ProductTour() {
               <i />
             </span>
             <span>/app/{step.id}</span>
-            <span className={styles.windowBrand}>THRUE-TERM</span>
+            <span className={styles.windowBrand}>THRUE-T3</span>
           </div>
           <div key={step.id} className={styles.screenshot}>
             <Image

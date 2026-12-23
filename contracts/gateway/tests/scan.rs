@@ -163,3 +163,58 @@ fn references_in_code_are_not_secrets() {
         assert_eq!(found(code, Mode::Secrets), [(1, kind)], "{code}");
     }
 }
+
+fn severities(code: &str) -> Vec<(usize, &'static str)> {
+    scan(code, Mode::Secrets, &[]).findings.into_iter().map(|f| (f.line, f.severity)).collect()
+}
+
+#[test]
+fn a_32_byte_hex_value_is_judged_by_its_name() {
+    let key = "0x8f2a559490bfc5d9d9b6d2a1a0cd9ffa0f2c6d9e9f52b8b2a8d4c3e1f0a9b7c6";
+    let code = format!(
+        "const PRIVATE_KEY = '{key}'\nconst signer = new Wallet('{key}')\nconst txHash = '{key}'\nbytes32 constant ROLE = {key};\nconst value = '{key}'"
+    );
+    assert_eq!(severities(&code), [(1, "critical"), (2, "critical"), (3, "medium"), (4, "medium"), (5, "high")]);
+}
+
+#[test]
+fn public_evm_constants_are_not_keys() {
+    let code = "const TRANSFER = \"0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef\";
+bytes32 constant IMPL = 0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc;
+bytes32 constant ZERO = 0x0000000000000000000000000000000000000000000000000000000000000000;
+uint256 constant MAX = 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff;
+const EMPTY = '0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470'";
+    assert_eq!(severities(code), []);
+}
+
+#[test]
+fn well_known_test_keys_are_reported_as_public() {
+    use k256::ecdsa::SigningKey;
+    use sha3::{Digest, Keccak256};
+    // the keys are what their known addresses say they are
+    let address = |hex_key: &str| {
+        let key = SigningKey::from_slice(&hex::decode(hex_key).unwrap()).unwrap();
+        let point = key.verifying_key().to_encoded_point(false);
+        hex::encode(&Keccak256::digest(&point.as_bytes()[1..])[12..])
+    };
+    assert_eq!(address("ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"), "f39fd6e51aad88f6f4ce6ab8827279cfffb92266");
+    assert_eq!(address("59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"), "70997970c51812dc3a010c7d01b50e0d17dc79c8");
+    assert_eq!(address("4c0883a69102937d6231471b5dbb6204fe5129617082792ae468d01a3f362318"), "2c7536e3605d9c16a7a3d7b1898e529396a65c23");
+    let code = "const PRIVATE_KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80'";
+    assert_eq!(severities(code), [(1, "medium")]);
+}
+
+#[test]
+fn placeholders_commands_references_and_addresses_after_a_secret_name_are_not_secrets() {
+    // the one real-looking secret is put together here, so the repository holds no literal that looks like one
+    let secret: String = ["q8Zr", "2LmX", "9pKw", "4Tn7"].concat();
+    let code = format!(
+        "// T3N_API_KEY=… node run.ts
+# Secrets: `npx wrangler@4 secret put AGENT_API_KEY`
+/// as in `token: payment.token`
+// headers: X-Api-Key: …, X-Auth-Token: …
+token: \"0x036cbd53842c5426634e7929541ec2318f3dcf7e\",
+api_secret = '{secret}'"
+    );
+    assert_eq!(found(&code, Mode::Secrets), [(6, "SECRET")]);
+}
