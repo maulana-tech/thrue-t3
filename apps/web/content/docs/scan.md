@@ -16,12 +16,16 @@ Files that cannot hold code are skipped: images, archives, lock files, `node_mod
 
 ## What it looks for
 
-| Mode              | Finds                                                                                                                                                                                                        |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Secrets**       | private keys, seed phrases, API keys, tokens, JWTs, passwords, long random strings                                                                                                                           |
-| **Personal data** | e-mail addresses, phone numbers, IBANs, card and id numbers                                                                                                                                                  |
-| **Finance**       | payment code that is easy to get wrong: a hard-coded recipient, treasury or beneficiary address, an unlimited token approval (`approve(…, type(uint256).max)`), and `tx.origin` used to check who is calling |
-| **All**           | everything above                                                                                                                                                                                             |
+| Mode                        | Finds                                                                                                                                                                                                        |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Secrets** (`secrets`)     | private keys, seed phrases, API keys, tokens, JWTs, passwords, long random strings                                                                                                                           |
+| **Personal data** (`pii`)   | e-mail addresses, phone numbers, IBANs, card and id numbers                                                                                                                                                  |
+| **Money risks** (`finance`) | payment code that is easy to get wrong: a hard-coded recipient, treasury or beneficiary address, an unlimited token approval (`approve(…, type(uint256).max)`), and `tx.origin` used to check who is calling |
+| **Everything** (`all`)      | everything above                                                                                                                                                                                             |
+
+**Also report** takes names or other values to look for, separated by commas, for example a client's name that should not be in the code. They are reported like any finding.
+
+Findings show the line with the value replaced, such as `const key = "[API_KEY]"`, so the page never shows the secret again.
 
 ## How a large scan is sent
 
