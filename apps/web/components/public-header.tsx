@@ -3,6 +3,7 @@ import { ArrowLink, Wordmark } from '@/components/pieces'
 import { cn } from '@/lib/utils'
 
 const NAV = [
+  ['#about', 'Who it is for'],
   ['#how', 'How it works'],
   ['#guards', 'Guards'],
   ['#features', 'Features'],
