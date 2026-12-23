@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { Audience } from '@/components/landing/audience'
 import { ExploreSections } from '@/components/landing/explore-sections'
 import { Features } from '@/components/landing/features'
 import { LandingFX } from '@/components/landing/fx'
@@ -47,14 +48,16 @@ export default function Landing() {
             <div className="mt-7 flex flex-wrap items-end justify-between gap-4">
               <div className="flex flex-wrap gap-3">
                 <ArrowLink href="/app">Open the app</ArrowLink>
-                <ArrowLink href="#limits" tone="dark">
-                  Who sees what
+                <ArrowLink href="#about" tone="dark">
+                  Who it is for
                 </ArrowLink>
               </div>
               <p className="hidden font-mono text-xs text-white/80 md:block">Scroll to see how</p>
             </div>
           </div>
         </section>
+
+        <Audience />
 
         <section id="how" data-tone="dark" className="relative scroll-mt-20 overflow-hidden bg-cobalt px-4 pt-[14vh] pb-[16vh] md:px-6">
           <MonoLabel className="text-white/90">How it works</MonoLabel>
@@ -194,6 +197,7 @@ export default function Landing() {
           <nav aria-label="This page" className="grid content-start gap-2 text-sm">
             <p className="mb-1 font-mono text-[11px] text-white/50 uppercase">This page</p>
             {[
+              ['#about', 'Who it is for'],
               ['#how', 'How it works'],
               ['#guards', 'Guards'],
               ['#features', 'In the app'],

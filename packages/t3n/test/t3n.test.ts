@@ -7,7 +7,10 @@ import {
   agentGrants,
   agentsIn,
   allowAgent,
+  allowGateway,
   allowModelHost,
+  contractName,
+  EGRESS_FUNCTIONS,
   MAPS,
   PUBLIC_FUNCTIONS,
   retryRateLimited,
@@ -34,7 +37,8 @@ test('names match the contract', () => {
 
 test('only model calls reach the model host, and only payouts the chain', () => {
   const grants = selfGrants(USER, TENANT)
-  assert.equal(grants.length, USER_FUNCTIONS.length)
+  // T3N refuses a permission of more than 20 rows, profile and agent rows included
+  assert.deepEqual(grants.map(g => g.function).sort(), ['payout-confirm', 'safe-chat', 'safe-llm-call'])
   for (const g of grants)
     assert.deepEqual(
       g.allowed_hosts,
@@ -72,7 +76,33 @@ test('an agent gets exactly the chosen functions and the user keeps their own', 
   await assert.rejects(allowAgent(session, TENANT, USER, ['scan']))
   await assert.rejects(allowAgent(session, TENANT, 'did:t3n:nope', ['scan']))
   await revokeAgent(session, TENANT, AGENT)
-  assert.deepEqual([now(), grants.length], [[], USER_FUNCTIONS.length + 1])
+  assert.deepEqual([now(), grants.length], [[], EGRESS_FUNCTIONS.length + 1])
+})
+
+test('the gateway permission drops the rows an earlier version wrote, and keeps the agents', async () => {
+  const AGENT = `did:t3n:${'2'.repeat(40)}`
+  const old = USER_FUNCTIONS.map(fn => ({ grantee: USER, contract_id: contractName(TENANT), function: fn, scopes: [] }))
+  let grants = [...old, ...agentGrants(AGENT, USER)]
+  const client = {
+    getMemberDelegation: async () => ({ grants }),
+    removeMemberDelegationGrants: async ([t]: { grantee: string; contract_id: string }[]) => {
+      grants = grants.filter(g => g.grantee !== t!.grantee || g.contract_id !== t!.contract_id)
+    },
+    updateMemberDelegation: async (add: typeof grants) => {
+      grants = [...grants.filter(g => !add.some(a => a.grantee === g.grantee && a.function === g.function)), ...add]
+      if (grants.length > 20) throw new Error('grants exceeds maximum of 20 entries')
+    },
+  }
+  const session = { client, did: USER, baseUrl: '' } as unknown as Session
+  await allowGateway(session, TENANT)
+  assert.deepEqual(
+    grants
+      .filter(g => g.grantee === USER)
+      .map(g => g.function)
+      .sort(),
+    [...EGRESS_FUNCTIONS].sort(),
+  )
+  assert.equal(grants.filter(g => g.grantee === AGENT).length, 1)
 })
 
 test('the user own provider joins the permission once and replaces the one before', async () => {
@@ -94,7 +124,7 @@ test('the user own provider joins the permission once and replaces the one befor
   await allowModelHost(session, TENANT, 'api.openai.com')
   assert.deepEqual([writes, hosts()], [1, [['api.featherless.ai', 'api.openai.com']]])
   await allowModelHost(session, TENANT, 'openrouter.ai')
-  assert.deepEqual([grants.length, hosts()], [USER_FUNCTIONS.length, [['api.featherless.ai', 'openrouter.ai']]])
+  assert.deepEqual([grants.length, hosts()], [EGRESS_FUNCTIONS.length, [['api.featherless.ai', 'openrouter.ai']]])
 
   const AGENT = `did:t3n:${'2'.repeat(40)}`
   const theirs = agentGrants(AGENT, TENANT, ['scan', 'safe-llm-call'], { hosts: ['api.openai.com'] })

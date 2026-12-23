@@ -1,28 +1,42 @@
 # Quickstart
 
-You need a browser. Nothing to install, no T3N account and no credits: the app signs you in and pays for your calls.
+You need a browser and a T3N wallet with free test credits. If you have neither yet, you can start with the trial, where the app pays for your calls.
 
-## 1. Open the app
+## 1. Get a T3N wallet
 
-Go to [thrue-seven.vercel.app/app](https://thrue-seven.vercel.app/app). To look around without signing in, choose **Look around with sample data**: every page works with made-up figures, and nothing is saved.
+Claim free test credits on the [Terminal 3 claim page](https://www.terminal3.io/claim-page) and import the key into MetaMask. It takes about two minutes: [Your own T3N wallet](/docs/own-wallet) shows each step.
+
+To look around first, open [thrue-seven.vercel.app/app](https://thrue-seven.vercel.app/app) and choose **Look around with sample data**: every page works with made-up figures, and nothing is saved.
 
 ## 2. Sign in
 
+Open [thrue-seven.vercel.app/app](https://thrue-seven.vercel.app/app) and choose **Sign in with your T3N wallet**. You sign one message; the first time, the app also asks T3N to let the gateway reach the model and the chain for you.
+
+```sequence
+actors: You, Wallet, Browser, Enclave
+You -> Browser: Sign in with your T3N wallet
+Browser -> Wallet: sign one message
+Wallet --> Browser: signature
+Browser -> Enclave: each call, encrypted and signed by your wallet
+```
+
+Your T3N DID is your account, every call is yours and paid from your own test credits, and no server can call for you.
+
+### Or: try it without a T3N wallet
+
+Choose **Try it without a T3N wallet**. You sign in with e-mail, Google or any wallet, and the operator's server calls the enclave for you with its own agent and pays.
+
 ```sequence
 actors: You, Browser, Thrue server, Enclave
-You -> Browser: Sign in
+You -> Browser: Try it without a T3N wallet
 Browser -> You: ask your wallet to sign a message
 You --> Browser: signature
 Browser -> Thrue server: message and signature
-note Thrue server: checks the signature
 Thrue server --> Browser: a session for 2 hours
-Browser -> Thrue server: each call, with the session
-Thrue server -> Enclave: the call, for your account
+Thrue server -> Enclave: each call, for your account
 ```
 
-The message names the site and the time, and only proves you hold the wallet; it moves nothing. Your account in the enclave is derived from that wallet, so the same wallet always opens the same account. The session lasts two hours and survives a reload; when it ends, the app signs in again on your next action.
-
-> Signing in this way is **sponsored**: the operator's server calls the enclave for you with its own key and pays for the call. If you would rather pay for your own calls with your own T3N wallet, see [Your own T3N wallet](/docs/own-wallet).
+The message only proves you hold the wallet; it moves nothing. The session lasts two hours and survives a reload. On the trial you cannot allow agents. Switch to your own wallet whenever you like: the Overview page has a **Switch** button.
 
 ## 3. Ask a private question
 

@@ -16,7 +16,7 @@ An agent can **never** read or change your rules, documents, hidden words, ident
 
 ## Allow an agent
 
-> Allowing an agent needs a grant signed by **your own T3N wallet**. If you signed in to the app the usual (sponsored) way, the Agents page explains this and asks you to sign in with a T3N wallet first. Schedules still run when you press **Run what is due**.
+> Allowing an agent needs a grant signed by **your own T3N wallet**. If you are on the trial (signed in without a T3N wallet), the Agents page explains this and asks you to sign in with a T3N wallet first. Schedules still run when you press **Run what is due**.
 
 On **Account › Agents**, choose **Allow an agent**:
 

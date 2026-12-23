@@ -22,8 +22,11 @@ export type WalletLogin = {
   disconnect: () => Promise<void>
 }
 
-/** Without Privy: the wallet the browser injects, such as MetaMask. */
-const injected: WalletLogin = {
+/**
+ * The wallet the browser injects, such as MetaMask. Without Privy it is the only way in; with Privy it is still the one
+ * for an own T3N wallet, since a wallet Privy makes for an e-mail address has no T3N credits.
+ */
+export const browserWallet: WalletLogin = {
   label: 'Continue with your wallet',
   async connect() {
     const provider = (window as { ethereum?: Eip1193 }).ethereum
@@ -33,7 +36,7 @@ const injected: WalletLogin = {
     return { provider, address }
   },
   async proof() {
-    const { provider, address } = await injected.connect()
+    const { provider, address } = await browserWallet.connect()
     const message = walletMessage(location.host, address, new Date())
     const payload = `0x${Array.from(new TextEncoder().encode(message), b => b.toString(16).padStart(2, '0')).join('')}`
     const signature = await provider.request({ method: 'personal_sign', params: [payload, address] })
@@ -43,7 +46,7 @@ const injected: WalletLogin = {
   async disconnect() {},
 }
 
-const Context = createContext<WalletLogin>(injected)
+const Context = createContext<WalletLogin>(browserWallet)
 
 export const useWalletLogin = () => useContext(Context)
 

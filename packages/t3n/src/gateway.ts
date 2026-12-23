@@ -53,9 +53,16 @@ function validity(days: number): NonNullable<BoundGrant['window']> {
   return { valid_from_secs: now - 60, valid_until_secs: now + days * 86_400 }
 }
 
-/** The user allows the gateway to act for them. Needed once per user; T3N lets it expire after 90 days. */
+/**
+ * The user's own functions that leave the enclave: model calls, and payout confirmations, which read the chain.
+ * T3N asks a permission only for these. A user's other calls, on their own data, need none, and T3N refuses a
+ * permission of more than 20 rows, so naming every function would stop the user from signing in at all.
+ */
+export const EGRESS_FUNCTIONS: readonly string[] = USER_FUNCTIONS.filter(fn => MODEL_FUNCTIONS.includes(fn) || CHAIN_FUNCTIONS.includes(fn))
+
+/** The user lets the gateway reach the model and the chain for them. Needed once per user; T3N lets it expire after 90 days. */
 export const selfGrants = (userDid: string, tenantDid: string, hosts?: readonly string[]) =>
-  rows(userDid, tenantDid, USER_FUNCTIONS, { hosts })
+  rows(userDid, tenantDid, EGRESS_FUNCTIONS, { hosts })
 
 /** The user lets an agent ask for payments, scans or answers. Approving and policy changes stay with the user. */
 export function agentGrants(
@@ -78,7 +85,12 @@ export const sponsorGrants = (agentDid: string, tenantDid: string, { days = 89, 
 
 /** `hosts` are the user's own model providers. T3N replaces a function's row, so hosts left out here are no longer allowed. */
 export async function allowGateway(session: Session, tenantDid: string, hosts?: readonly string[]): Promise<void> {
+  const contract_id = contractName(tenantDid)
   try {
+    // an earlier version named every function; T3N keeps those rows and counts them against its 20, so they go first
+    const { grants } = await session.client.getMemberDelegation()
+    if (grants.some(g => g.grantee === session.did && g.contract_id === contract_id && !EGRESS_FUNCTIONS.includes(g.function)))
+      await session.client.removeMemberDelegationGrants([{ grantee: session.did, contract_id }])
     await session.client.updateMemberDelegation(selfGrants(session.did, tenantDid, hosts))
   } catch (e) {
     throw toGatewayError(e)

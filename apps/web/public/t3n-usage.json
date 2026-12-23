@@ -1,22 +1,55 @@
 {
-  "generated_at": "2026-12-22T12:02:26.315Z",
-  "calls": 1,
-  "users": 1,
+  "generated_at": "2026-12-23T11:48:09.591Z",
+  "calls": 160,
+  "users": 27,
   "by_action": {
-    "scan": 1
+    "scan": 44,
+    "guard_action": 63,
+    "safe_llm_call": 10,
+    "resolve_action": 10,
+    "schedule_set": 13,
+    "schedule_delete": 10,
+    "safe_chat": 6,
+    "link_payment": 1,
+    "id_proof": 3
   },
   "by_outcome": {
-    "ok": 1
+    "ok": 55,
+    "denied": 25,
+    "allowed": 28,
+    "approval_required": 10,
+    "approved": 10,
+    "created": 13,
+    "deleted": 10,
+    "egress_not_granted": 1,
+    "provider_unreachable": 4,
+    "outside_terms": 1,
+    "issued": 3
   },
-  "redactions": {},
+  "redactions": {
+    "IBAN": 10,
+    "AMOUNT": 11,
+    "EMAIL": 11,
+    "CUSTOM": 5
+  },
   "findings": {
-    "API_KEY": 1
+    "API_KEY": 34,
+    "SECRET": 15,
+    "HIGH_ENTROPY": 12,
+    "IBAN": 1,
+    "HARDCODED_RECIPIENT": 2,
+    "TX_ORIGIN_AUTH": 2
   },
   "by_day": [
     {
       "day": "2026-12-22",
-      "calls": 1,
-      "users": 1
+      "calls": 157,
+      "users": 24
+    },
+    {
+      "day": "2026-12-23",
+      "calls": 3,
+      "users": 3
     }
   ]
 }

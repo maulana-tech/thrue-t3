@@ -4,7 +4,7 @@ import { type Call, GatewayError } from '@thrue/t3n/call'
 import type { AgentFunction } from '@thrue/t3n/names'
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { SignIn } from '@/components/sign-in'
-import { type SignInProof, useWalletLogin } from '@/components/wallet-login'
+import { browserWallet, type SignInProof, useWalletLogin } from '@/components/wallet-login'
 import { loadModel, type ModelChoice, saveModel } from '@/lib/model'
 import { previewAgents, previewCall } from '@/lib/preview'
 import { errorText } from '@/lib/text'
@@ -185,60 +185,71 @@ export function SessionGate({ children }: { children: ReactNode }) {
     }
   }, [sponsoredSession])
 
-  const signIn = useCallback(async () => {
-    setError(null)
-    try {
-      setStep('Checking the gateway…')
-      const config = (await (await fetch('/api/config')).json()) as Config
-      if (!config.configured || !config.tenant_did)
-        throw new Error('The gateway is not deployed yet. You can look around with sample data.')
-      const tenant = config.tenant_did
-      if (config.sponsored) {
-        setStep('Waiting for your sign-in…')
-        const proof = await login.proof()
-        setStep('Signing you in…')
-        const stored = await startSession(proof, tenant)
-        setModelState(loadModel(stored.user))
-        setSession(sponsoredSession(config, stored))
-        return
+  /** `trial`: this server signs the person in and pays (sponsored). Otherwise their own T3N wallet signs every call. */
+  const signIn = useCallback(
+    async (trial = false) => {
+      setError(null)
+      try {
+        setStep('Checking the gateway…')
+        const config = (await (await fetch('/api/config')).json()) as Config
+        if (!config.configured || !config.tenant_did)
+          throw new Error('The gateway is not deployed yet. You can look around with sample data.')
+        const tenant = config.tenant_did
+        if (trial && config.sponsored) {
+          setStep('Waiting for your sign-in…')
+          const proof = await login.proof()
+          setStep('Signing you in…')
+          const stored = await startSession(proof, tenant)
+          setModelState(loadModel(stored.user))
+          setSession(sponsoredSession(config, stored))
+          return
+        }
+        setStep('Waiting for your wallet…')
+        // an own T3N wallet is one the person imported into their browser wallet, never one made for an e-mail address
+        const wallet = await browserWallet.connect()
+        setStep('Verifying the enclave…')
+        const { allowAgent, allowGateway, allowModelHost, connect, gateway, listAgents, revokeAgent } = await import('@thrue/t3n')
+        const s = await connect({ signer: wallet, baseUrl: `${location.origin}/api/t3n` })
+        // the version goes up when the permission changes shape (v6: only the functions that leave the enclave), so everyone gives it once more
+        const key = `tt-allowed-v6:${tenant}:${s.did}`
+        const allow = async (modelHost?: string) => {
+          await allowGateway(s, tenant, modelHost ? [modelHost] : [])
+          localStorage.setItem(key, String(Date.now()))
+        }
+        if (Date.now() - Number(localStorage.getItem(key) ?? 0) > RENEW_AFTER_MS) {
+          setStep('Giving the gateway permission…')
+          await allow()
+        }
+        setModelState(loadModel(s.did))
+        setSession({
+          did: s.did,
+          call: gateway(s, tenant),
+          preview: false,
+          sponsored: false,
+          allow,
+          allowModelHost: host => allowModelHost(s, tenant, host),
+          signOut,
+          agents: {
+            list: () => listAgents(s, tenant),
+            allow: (did, functions, options) => allowAgent(s, tenant, did, functions, options),
+            revoke: did => revokeAgent(s, tenant, did),
+          },
+        })
+      } catch (e) {
+        const code = (e as { code?: unknown } | null)?.code
+        setError(
+          code === 4001
+            ? 'You declined the request in your wallet.'
+            : code === 'insufficient_credit' && !trial
+              ? 'This wallet has no T3N test credits yet. Claim them with the link above, or try it without a T3N wallet below.'
+              : errorText(e),
+        )
+      } finally {
+        setStep(null)
       }
-      setStep('Waiting for your sign-in…')
-      const wallet = await login.connect()
-      setStep('Verifying the enclave…')
-      const { allowAgent, allowGateway, allowModelHost, connect, gateway, listAgents, revokeAgent } = await import('@thrue/t3n')
-      const s = await connect({ signer: wallet, baseUrl: `${location.origin}/api/t3n` })
-      // the version goes up when the permission covers new functions (v4: payouts), so everyone gives it once more
-      const key = `tt-allowed-v5:${tenant}:${s.did}`
-      const allow = async (modelHost?: string) => {
-        await allowGateway(s, tenant, modelHost ? [modelHost] : [])
-        localStorage.setItem(key, String(Date.now()))
-      }
-      if (Date.now() - Number(localStorage.getItem(key) ?? 0) > RENEW_AFTER_MS) {
-        setStep('Giving the gateway permission…')
-        await allow()
-      }
-      setModelState(loadModel(s.did))
-      setSession({
-        did: s.did,
-        call: gateway(s, tenant),
-        preview: false,
-        sponsored: false,
-        allow,
-        allowModelHost: host => allowModelHost(s, tenant, host),
-        signOut,
-        agents: {
-          list: () => listAgents(s, tenant),
-          allow: (did, functions, options) => allowAgent(s, tenant, did, functions, options),
-          revoke: did => revokeAgent(s, tenant, did),
-        },
-      })
-    } catch (e) {
-      const rejected = (e as { code?: unknown } | null)?.code === 4001
-      setError(rejected ? 'You declined the request in your wallet.' : errorText(e))
-    } finally {
-      setStep(null)
-    }
-  }, [signOut, login, sponsoredSession])
+    },
+    [signOut, login, sponsoredSession],
+  )
 
   const openPreview = useCallback(
     () =>
@@ -274,7 +285,8 @@ export function SessionGate({ children }: { children: ReactNode }) {
         error={error}
         label={login.label}
         sponsored={sponsoredServer}
-        onSignIn={signIn}
+        onSignIn={() => signIn(false)}
+        onTrial={() => signIn(true)}
         onPreview={openPreview}
       />
     )
