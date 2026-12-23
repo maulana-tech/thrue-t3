@@ -1,0 +1,14 @@
+# never upload secrets or local state
+.env*
+**/.env*
+**/.dev.vars
+my-t3n-app
+.archify
+.claude
+# not needed to build the web app
+contracts/gateway/target
+thia-term-main
+agent-vault-starter
+node_modules
+**/node_modules
+**/.next
