@@ -206,11 +206,15 @@ fn well_known_test_keys_are_reported_as_public() {
 
 #[test]
 fn placeholders_commands_references_and_addresses_after_a_secret_name_are_not_secrets() {
-    let code = "// T3N_API_KEY=… node run.ts
+    // the one real-looking secret is put together here, so the repository holds no literal that looks like one
+    let secret: String = ["q8Zr", "2LmX", "9pKw", "4Tn7"].concat();
+    let code = format!(
+        "// T3N_API_KEY=… node run.ts
 # Secrets: `npx wrangler@4 secret put AGENT_API_KEY`
 /// as in `token: payment.token`
 // headers: X-Api-Key: …, X-Auth-Token: …
 token: \"0x036cbd53842c5426634e7929541ec2318f3dcf7e\",
-api_secret = 'q8Zr2LmX9pKw4Tn7'";
-    assert_eq!(found(code, Mode::Secrets), [(6, "SECRET")]);
+api_secret = '{secret}'"
+    );
+    assert_eq!(found(&code, Mode::Secrets), [(6, "SECRET")]);
 }
