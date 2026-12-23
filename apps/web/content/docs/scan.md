@@ -70,9 +70,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: maulana-tech/thrue-t3/packages/scan-cli@main
+      - uses: maulana-tech/thrue-t3/packages/scan-cli@thrue-scan-v0.2.0
         with:
           fail-on: high
 ```
 
-By default the rules run on the CI machine. With `--enclave` they run in the T3N enclave instead, with an agent key (`THRUE_AGENT_KEY` and `THRUE_OWNER_DID`) or a wallet key (`T3N_API_KEY`), plus `THRUE_TENANT_DID`.
+By default the rules run on the CI machine. With `enclave: "true"` they run in the T3N enclave instead, with your T3N key in `T3N_API_KEY`, or an agent key in `THRUE_AGENT_KEY` with `THRUE_OWNER_DID`. On your own machine, see [Scan your T3 project](/docs/scan-your-project).

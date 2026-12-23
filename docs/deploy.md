@@ -173,7 +173,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: OWNER/thrue-t3/packages/scan-cli@main
+      - uses: maulana-tech/thrue-t3/packages/scan-cli@main
         with:
           fail-on: high
 ```

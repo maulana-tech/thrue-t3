@@ -14,7 +14,7 @@ inputs:
     description: Upload the findings to GitHub code scanning (needs security-events write permission)
     default: "true"
   enclave:
-    description: Run the rules in the T3N enclave instead of on the runner. Set THRUE_TENANT_DID, THRUE_AGENT_KEY and THRUE_OWNER_DID.
+    description: Run the rules in the T3N enclave instead of on the runner. Set T3N_API_KEY (your T3N key), or THRUE_AGENT_KEY and THRUE_OWNER_DID, in the step's env.
     default: "false"
 runs:
   using: composite

@@ -66,6 +66,11 @@ export const DOCS: DocGroup[] = [
     pages: [
       { slug: 'scan', title: 'Scan code', summary: 'Find leaked keys, personal data and risky payment code, without a model.' },
       {
+        slug: 'scan-your-project',
+        title: 'Scan your T3 project',
+        summary: 'One command with your T3N key: leaked keys and payment risks, before you push.',
+      },
+      {
         slug: 'watchdog',
         title: 'Watchdog (coming soon)',
         summary: 'Alerts from the enclave, the system and its logs, for you or your SOC.',

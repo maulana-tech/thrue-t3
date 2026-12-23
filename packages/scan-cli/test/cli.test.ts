@@ -5,8 +5,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Writable } from 'node:stream'
 import { test } from 'node:test'
+import { explain } from '../src/cli.ts'
 import { BATCH_BYTES, batches, pieces } from '../src/enclave.ts'
 import { main, scanLocal } from '../src/index.ts'
+import { text } from '../src/report.ts'
 
 const KEY = `ghp_${'a1B2c3D4e5F6'.repeat(3)}`
 
@@ -103,7 +105,24 @@ test('--enclave without credentials stops before reading the network', async () 
   const { dir } = repo({ 'a.ts': '1\n' })
   const r = await cli(dir, ['--enclave'])
   assert.equal(r.code, 2)
-  assert.match(r.err, /THRUE_TENANT_DID/)
+  // the gateway has a default, so only the key is asked for, with where to get one
+  assert.match(r.err, /T3N_API_KEY.*claim-page/)
+  assert.doesNotMatch(r.err, /THRUE_TENANT_DID/)
+})
+
+test("T3N's refusals say what to do", () => {
+  const e = (code: string) => Object.assign(new Error('raw'), { code })
+  assert.match(explain(e('insufficient_credit')), /10,000 credits.*claim-page/)
+  assert.match(explain(e('rate_limited')), /--changed-since/)
+  assert.match(explain(e('unauthorized')), /T3N_API_KEY/)
+  assert.equal(explain(new Error('plain')), 'plain')
+})
+
+test('an enclave run names its audit entries and whose history holds them', () => {
+  const base = { files: 2, findings: [], ignored: 0, truncated: false, skipped: 0, rulesVersion: 'r', where: 'enclave' as const }
+  const out = text({ ...base, audit: { refs: ['ab12', 'cd34'], account: 'did:t3n:1234' } })
+  assert.match(out, /history of did:t3n:1234: ab12, cd34/)
+  assert.doesNotMatch(text(base), /history/)
 })
 
 test('enclave batches stay under the contract limit and keep line numbers', () => {
