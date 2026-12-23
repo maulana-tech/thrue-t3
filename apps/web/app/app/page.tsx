@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button'
 const sum = (counts: { count: number }[]) => counts.reduce((n, c) => n + c.count, 0)
 
 export default function Overview() {
-  const { call, allow, preview, did, model } = useSession()
+  const { call, allow, preview, did, model, sponsored, signOut } = useSession()
   const load = useCallback(async () => {
     const [audit, payments] = await Promise.all([history(call, { limit: 50 }), listPayments(call, { limit: 50 })])
     return { audit, payments }
@@ -33,6 +33,22 @@ export default function Overview() {
         Counts come from your own audit trail. It holds types and numbers, never your text.
       </PageHeader>
       {error && <Banner tone="bad">{error}</Banner>}
+      {sponsored && (
+        <Banner tone="info" className="flex flex-wrap items-center justify-between gap-3">
+          <span>
+            You are on the trial: Thrue-Term pays for your calls through its own agent. Sign in with your own T3N wallet to keep your data
+            under your own account. Test credits are free.
+          </span>
+          <span className="flex shrink-0 gap-2">
+            <Button asChild size="sm" variant="outline">
+              <Link href="/docs/own-wallet">Get a T3N wallet</Link>
+            </Button>
+            <Button size="sm" onClick={signOut}>
+              Switch
+            </Button>
+          </span>
+        </Banner>
+      )}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
         <Stat
           href="/app/ask"
@@ -61,24 +77,29 @@ export default function Overview() {
       >
         <AuditTable entries={data ? entries.slice(0, 5) : undefined} />
       </Card>
-      <Card title="Permission" description="T3N only lets the gateway act for you while you allow it. The permission lasts 90 days.">
-        <p className="mb-4 font-mono text-xs break-all text-muted-foreground">{did}</p>
-        <Submit
-          type="button"
-          variant="outline"
-          pending={permission.pending}
-          disabled={preview}
-          icon={<RefreshCwIcon />}
-          onClick={() => permission.start()}
+      {!sponsored && (
+        <Card
+          title="Permission"
+          description="T3N lets the gateway reach the model and the chain for you only while you allow it. The permission lasts 90 days."
         >
-          Renew permission
-        </Submit>
-        {permission.error && (
-          <Banner tone="bad" className="mt-4">
-            {permission.error}
-          </Banner>
-        )}
-      </Card>
+          <p className="mb-4 font-mono text-xs break-all text-muted-foreground">{did}</p>
+          <Submit
+            type="button"
+            variant="outline"
+            pending={permission.pending}
+            disabled={preview}
+            icon={<RefreshCwIcon />}
+            onClick={() => permission.start()}
+          >
+            Renew permission
+          </Submit>
+          {permission.error && (
+            <Banner tone="bad" className="mt-4">
+              {permission.error}
+            </Banner>
+          )}
+        </Card>
+      )}
     </>
   )
 }
