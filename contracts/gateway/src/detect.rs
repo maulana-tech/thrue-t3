@@ -4,7 +4,7 @@
 //! Detection is a safeguard, not a guarantee. When in doubt the detectors redact too much rather than too little.
 
 /// Bump when a detector or a scan rule changes; it is stored with every audit entry.
-pub const RULES_VERSION: &str = "2026-12-22.1";
+pub const RULES_VERSION: &str = "2026-12-23.1";
 
 /// Ordered by priority: where two findings overlap, the merged finding takes the earlier kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

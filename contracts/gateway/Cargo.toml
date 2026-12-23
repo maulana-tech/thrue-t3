@@ -1,6 +1,6 @@
 [package]
 name = "thrue-gateway"
-version = "0.9.1"
+version = "0.9.2"
 edition = "2021"
 publish = false
 
@@ -24,7 +24,7 @@ sha3 = { version = "0.10", default-features = false }
 
 # Small artifact: registration and fuel are paid for in credits.
 [profile.release]
-opt-level = "s"
+opt-level = "z"
 lto = true
 codegen-units = 1
 strip = true
