@@ -69,7 +69,7 @@ export function NavUser() {
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
-              <Link href="/start">
+              <Link href="/docs/quickstart">
                 <BookOpenIcon />
                 Getting started
               </Link>

@@ -9,6 +9,7 @@ const NAV = [
   ['#tour', 'Tour'],
   ['#limits', 'Limits'],
   ['/usage', 'Usage'],
+  ['/docs', 'Docs'],
 ] as const
 
 /**

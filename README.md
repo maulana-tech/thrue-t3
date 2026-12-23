@@ -33,7 +33,7 @@ corepack pnpm@10 install
 corepack pnpm@10 dev
 ```
 
-Open <http://localhost:3000>, choose **Open the app**, then **Look around with sample data**. No wallet or key is needed. `/start` explains how to get test credits for a real account.
+Open <http://localhost:3000>, choose **Open the app**, then **Look around with sample data**. No wallet or key is needed. The docs at `/docs` explain every page and flow; `/docs/own-wallet` explains how to get test credits for a real account.
 
 ## Work on it
 

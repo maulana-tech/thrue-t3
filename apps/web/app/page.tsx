@@ -162,7 +162,7 @@ export default function Landing() {
               <ArrowLink href="/app" tone="solid">
                 Open the app
               </ArrowLink>
-              <Link href="/start" className="mt-4 block text-sm underline underline-offset-4">
+              <Link href="/docs/quickstart" className="mt-4 block text-sm underline underline-offset-4">
                 Or set up your own account
               </Link>
             </div>
@@ -183,7 +183,7 @@ export default function Landing() {
               ['/app/identity', 'Identity'],
               ['/app/scan', 'Scan code'],
               ['/app/history', 'History'],
-              ['/start', 'Getting started'],
+              ['/docs', 'Docs'],
               ['/usage', 'Usage'],
             ].map(([href, label]) => (
               <Link key={href} href={href} className="hover:underline">
