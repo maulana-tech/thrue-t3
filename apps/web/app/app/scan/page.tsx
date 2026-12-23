@@ -341,7 +341,7 @@ export default function ScanPage() {
         title="Check code before you share it"
         actions={
           <Link href="/docs/scan-your-project" className="font-mono text-xs text-primary underline-offset-4 hover:underline">
-            From your terminal: npx thrue-scan --enclave →
+            From your terminal: thrue-scan --enclave →
           </Link>
         }
       >

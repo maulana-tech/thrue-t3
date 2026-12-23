@@ -88,7 +88,7 @@ const GROUPS: { label: string; items: Feature[] }[] = [
       {
         href: '/app/scan',
         title: 'Scan code',
-        body: 'Paste, upload a folder, connect a GitHub repository, or run npx thrue-scan --enclave with your T3N key. Leaked keys and risky payment code, found without a model.',
+        body: 'Paste, upload a folder, connect a GitHub repository, or run thrue-scan --enclave in your terminal with your T3N key. Leaked keys and risky payment code, found without a model.',
         icon: ScanSearchIcon,
         tag: 'sec-guard',
       },

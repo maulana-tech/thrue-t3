@@ -17,6 +17,16 @@ export T3N_API_KEY=…   # the key from https://www.terminal3.io/claim-page
 npx thrue-scan --enclave
 ```
 
+> **Until `thrue-scan` is on npm**, run it from a clone of this repository, from inside your own project:
+>
+> ```sh
+> git clone https://github.com/maulana-tech/thrue-t3 ~/thrue-t3
+> (cd ~/thrue-t3 && corepack pnpm@10 install --filter thrue-scan...)
+> node ~/thrue-t3/packages/scan-cli/bin/thrue-scan.ts --enclave
+> ```
+>
+> It needs Node 24 or later.
+
 It scans every file git tracks, in batches below 32 KiB, sealed to the enclave. Nothing else is needed: the public Thrue-T3 gateway is the default, and a scan asks for no permission, because it reaches no host outside the enclave.
 
 Without `--enclave`, the same rules run on your machine and nothing is sent anywhere.
