@@ -14,6 +14,7 @@ import {
   ReceiptIcon,
   ScaleIcon,
   SendIcon,
+  SirenIcon,
   UsersIcon,
 } from 'lucide-react'
 import Link from 'next/link'
@@ -34,7 +35,7 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar'
 
-type Item = { title: string; href: string; icon: typeof HouseIcon; hint: string }
+type Item = { title: string; href: string; icon: typeof HouseIcon; hint: string; soon?: boolean }
 
 /** Grouped by what a person came to do; the guard behind each page is named on the page itself. */
 const GROUPS: { label: string; items: Item[] }[] = [
@@ -68,6 +69,7 @@ const GROUPS: { label: string; items: Item[] }[] = [
       { title: 'Payment rules', href: '/app/policy', icon: ScaleIcon, hint: 'Limits, allowlist and approvals' },
       { title: 'Hidden words', href: '/app/words', icon: EyeOffIcon, hint: 'Names the model must never see' },
       { title: 'Scan code', href: '/app/scan', icon: RadarIcon, hint: 'Find leaked keys and personal data' },
+      { title: 'Watchdog', href: '/app/watchdog', icon: SirenIcon, hint: 'Alerts for you or your SOC, coming soon', soon: true },
     ],
   },
   {
@@ -114,12 +116,17 @@ export function AppSidebar() {
           <SidebarGroup key={g.label || 'home'}>
             {g.label && <SidebarGroupLabel>{g.label}</SidebarGroupLabel>}
             <SidebarMenu>
-              {g.items.map(({ title, href, icon: Icon, hint }) => (
+              {g.items.map(({ title, href, icon: Icon, hint, soon }) => (
                 <SidebarMenuItem key={href}>
                   <SidebarMenuButton asChild tooltip={`${title}: ${hint}`} isActive={path === href} className="text-sidebar-foreground/85">
                     <Link href={href} aria-current={path === href ? 'page' : undefined} onClick={() => setOpenMobile(false)}>
                       <Icon />
                       <span>{title}</span>
+                      {soon && (
+                        <span className="ml-auto rounded-full border border-sidebar-foreground/15 px-1.5 font-mono text-[9px] tracking-wider text-sidebar-foreground/60 uppercase group-data-[collapsible=icon]:hidden">
+                          Soon
+                        </span>
+                      )}
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>

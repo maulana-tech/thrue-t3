@@ -63,7 +63,14 @@ export const DOCS: DocGroup[] = [
   },
   {
     title: 'Protect',
-    pages: [{ slug: 'scan', title: 'Scan code', summary: 'Find leaked keys, personal data and risky payment code, without a model.' }],
+    pages: [
+      { slug: 'scan', title: 'Scan code', summary: 'Find leaked keys, personal data and risky payment code, without a model.' },
+      {
+        slug: 'watchdog',
+        title: 'Watchdog (coming soon)',
+        summary: 'Alerts from the enclave, the system and its logs, for you or your SOC.',
+      },
+    ],
   },
   {
     title: 'Account',
