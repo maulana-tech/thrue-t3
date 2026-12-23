@@ -11,6 +11,8 @@ import { Banner, Card, PageHeader, Stat } from '@/components/pieces'
 import { useSession } from '@/components/session'
 import { Button } from '@/components/ui/button'
 
+// Quick tasks and Chat are the two calls that hide values before a model sees them.
+const REDACTING = new Set(['safe_llm_call', 'safe_chat'])
 const sum = (counts: { count: number }[]) => counts.reduce((n, c) => n + c.count, 0)
 
 export default function Overview() {
@@ -54,7 +56,7 @@ export default function Overview() {
           href="/app/ask"
           icon={<MessageSquareLockIcon />}
           label="Values redacted"
-          value={show(sum(entries.filter(e => e.action === 'safe_llm_call').flatMap(e => e.counts)))}
+          value={show(sum(entries.filter(e => REDACTING.has(e.action)).flatMap(e => e.counts)))}
           hint={recent}
         />
         <Stat href="/app/payments" icon={<SendIcon />} label="Waiting for you" value={show(waiting)} hint="Payments to approve" />

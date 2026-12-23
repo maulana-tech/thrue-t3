@@ -83,6 +83,9 @@ export function Toggle({
   )
 }
 
+// Commas, semicolons, tabs and every kind of line break: a list copied from a sheet, a Windows file or a Mac app.
+const LIST_BREAK = /[,;\t\r\n\u2028\u2029]/
+
 /** A list of short values as chips: Enter or a comma adds, a pasted list adds every line, Backspace takes the last. */
 export function ChipInput({
   id,
@@ -105,7 +108,7 @@ export function ChipInput({
   const add = (text: string) => {
     const next = [...value]
     for (const t of text
-      .split(/[,\n;]/)
+      .split(LIST_BREAK)
       .map(s => s.trim())
       .filter(Boolean))
       if (!next.includes(t)) next.push(t)
@@ -120,7 +123,7 @@ export function ChipInput({
   }
   const paste = (e: ClipboardEvent<HTMLInputElement>) => {
     const text = e.clipboardData.getData('text')
-    if (/[,\n;]/.test(text)) {
+    if (LIST_BREAK.test(text)) {
       e.preventDefault()
       add(text)
     }

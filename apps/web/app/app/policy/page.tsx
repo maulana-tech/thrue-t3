@@ -119,7 +119,7 @@ function Add({ onClick, children, disabled }: { onClick: () => void; children: s
   )
 }
 
-function Editor({ policy, onSaved, onDiscard }: { policy: Policy | null; onSaved: () => Promise<void>; onDiscard: () => void }) {
+function Editor({ policy, onSaved, onDiscard }: { policy: Policy | null; onSaved: (saved: Policy) => void; onDiscard: () => void }) {
   const { call, preview } = useSession()
   const r = policy?.rules
   const [allowlist, setAllowlist] = useState<string[]>(r?.allowlist ?? [])
@@ -156,9 +156,9 @@ function Editor({ policy, onSaved, onDiscard }: { policy: Policy | null; onSaved
       agents_need_approval: agentsWait,
       verified_wallets_only: verifiedOnly,
     }
-    await setPolicy(call, policy?.version ?? 0, rules)
-    toast.ok(`Saved as version ${(policy?.version ?? 0) + 1}`, 'The enclave applies it from the next payment.')
-    await onSaved()
+    const { policy: saved } = await setPolicy(call, policy?.version ?? 0, rules)
+    toast.ok(`Saved as version ${saved.version}`, 'The enclave applies it from the next payment.')
+    onSaved(saved)
   })
   const edit = (id: number, patch: Partial<Row>) => setRows(rs => rs.map(x => (x.id === id ? { ...x, ...patch } : x)))
   const editCp = (id: number, patch: Partial<CpRow>) => setCps(rs => rs.map(x => (x.id === id ? { ...x, ...patch } : x)))
@@ -188,7 +188,10 @@ function Editor({ policy, onSaved, onDiscard }: { policy: Policy | null; onSaved
               disabled={preview}
               placeholder="Type a name or 0x address and press Enter. Pasting a list adds every line."
             />
-            <p className="text-xs text-muted-foreground">Exactly as it appears in payment requests.</p>
+            <p className="text-xs text-muted-foreground">
+              Exactly as it appears in payment requests. Payroll, invoices and payment links pay a wallet, so list the 0x address; the names
+              in a payroll stay in your browser and are not checked.
+            </p>
           </div>
           <div className="border-t pt-5">
             <Toggle
@@ -404,7 +407,7 @@ function Editor({ policy, onSaved, onDiscard }: { policy: Policy | null; onSaved
 
 export default function PolicyPage() {
   const { call } = useSession()
-  const { data, error, reload } = useLoad(useCallback(() => getPolicy(call), [call]))
+  const { data, error, set } = useLoad(useCallback(() => getPolicy(call), [call]))
   const [nonce, setNonce] = useState(0)
   const policy = data?.policy
   const r = policy?.rules
@@ -440,7 +443,12 @@ export default function PolicyPage() {
         </div>
       )}
       {data ? (
-        <Editor key={`${policy?.version ?? 0}-${nonce}`} policy={policy ?? null} onSaved={reload} onDiscard={() => setNonce(n => n + 1)} />
+        <Editor
+          key={`${policy?.version ?? 0}-${nonce}`}
+          policy={policy ?? null}
+          onSaved={saved => set({ ...data, policy: saved })}
+          onDiscard={() => setNonce(n => n + 1)}
+        />
       ) : (
         !error && <p className="text-sm text-muted-foreground">Loading…</p>
       )}

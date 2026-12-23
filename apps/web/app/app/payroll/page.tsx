@@ -16,7 +16,7 @@ import {
   WalletIcon,
 } from 'lucide-react'
 import NextLink from 'next/link'
-import { type ChangeEvent, type ClipboardEvent, type FormEvent, useCallback, useMemo, useState } from 'react'
+import { type ChangeEvent, type ClipboardEvent, type FormEvent, useCallback, useMemo, useRef, useState } from 'react'
 import { Field, Submit, TextArea, TextInput, useAction, useLoad } from '@/components/form'
 import { Banner, Card, Empty, PageHeader, Stat } from '@/components/pieces'
 import { useSession } from '@/components/session'
@@ -348,6 +348,7 @@ function Run({ receipt, onBack }: { receipt: Receipt; onBack: () => void }) {
   const { data, error, reload } = useLoad(load)
   const paid = useMemo(() => new Map<number, Payout>((data?.payouts ?? []).map(p => [p.line, p])), [data])
   const [busy, setBusy] = useState<{ line: number; text: string } | null>(null)
+  const waiting = useRef<AbortController | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const [pasting, setPasting] = useState<number | null>(null)
   const [pasted, setPasted] = useState('')
@@ -362,16 +363,20 @@ function Run({ receipt, onBack }: { receipt: Receipt; onBack: () => void }) {
   }
   const payLines = async (lines: number[]) => {
     setFailure(null)
+    const stop = new AbortController()
+    waiting.current = stop
     try {
       for (const line of lines) {
         const l = receipt.lines[line]!
-        const tx = await sendUsdc(l.counterparty, l.amount_minor, text => setBusy({ line, text }))
+        setBusy({ line, text: 'Connect your wallet…' })
+        const tx = await sendUsdc(l.counterparty, l.amount_minor, text => setBusy({ line, text }), undefined, stop.signal)
         await confirm(line, tx)
         await reload()
       }
     } catch (e) {
       setFailure(errorText(e))
     } finally {
+      waiting.current = null
       setBusy(null)
     }
   }
@@ -440,10 +445,17 @@ function Run({ receipt, onBack }: { receipt: Receipt; onBack: () => void }) {
         actions={
           open &&
           unpaid.length > 0 && (
-            <Button onClick={() => void payLines(unpaid)} disabled={!!busy || preview || !browserWallet()}>
-              {busy ? <Loader2Icon className="animate-spin" /> : <WalletIcon />}
-              {busy ? `Row ${busy.line + 1}: ${busy.text}` : `Pay ${unpaid.length} from my wallet`}
-            </Button>
+            <span className="flex flex-wrap items-center gap-2">
+              <Button onClick={() => void payLines(unpaid)} disabled={!!busy || preview || !browserWallet()}>
+                {busy ? <Loader2Icon className="animate-spin" /> : <WalletIcon />}
+                {busy ? `Row ${busy.line + 1}: ${busy.text}` : `Pay ${unpaid.length} from my wallet`}
+              </Button>
+              {busy && waiting.current && (
+                <Button variant="outline" onClick={() => waiting.current?.abort()}>
+                  Stop waiting
+                </Button>
+              )}
+            </span>
           )
         }
       >

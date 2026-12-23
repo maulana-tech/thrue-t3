@@ -90,7 +90,7 @@ const DOT: Record<Occurrence['state'], string> = {
   done: 'bg-info-foreground/60',
 }
 
-function ScheduleForm({ initial, onDone }: { initial?: number; onDone: () => void }) {
+function ScheduleForm({ initial, onDone }: { initial?: number; onDone: (startAt: number) => void }) {
   const { call, preview } = useSession()
   const [name, setName] = useState('')
   const [counterparty, setCounterparty] = useState('')
@@ -119,7 +119,7 @@ function ScheduleForm({ initial, onDone }: { initial?: number; onDone: () => voi
       'Schedule added',
       `${name}, ${EVERY.find(e => e.value === every)?.label.toLowerCase()} from ${fmt(toUnix(start), { day: 'numeric', month: 'short' })}`,
     )
-    onDone()
+    onDone(input.start_at)
   })
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -502,6 +502,10 @@ export default function SchedulesPage() {
   const items = occurrences(shown, range[0], range[1], now)
   const due = list.filter(s => !s.paused && s.next_at !== null && s.next_at <= now)
   const filtering = !!query || every.length > 0 || status.length > 0
+  // the soonest run of what the filters keep, for when none falls on the screen
+  const next = items.length
+    ? null
+    : shown.reduce<Schedule | null>((a, s) => (s.next_at !== null && (!a || s.next_at < (a.next_at ?? Infinity)) ? s : a), null)
 
   const run = useAction(async () => {
     const r = await runDue(call)
@@ -685,7 +689,19 @@ export default function SchedulesPage() {
             <PlusIcon /> Add the first one
           </Button>
         </Empty>
-      ) : view === 'month' ? (
+      ) : (
+        next?.next_at != null && (
+          <Banner tone="info" className="flex flex-wrap items-center justify-between gap-3">
+            <span>
+              Nothing runs in this range. Next: {next.name}, {fmt(next.next_at, { day: 'numeric', month: 'long', year: 'numeric' })}.
+            </span>
+            <Button size="sm" variant="outline" onClick={() => setCursor(next.next_at!)}>
+              Go there
+            </Button>
+          </Banner>
+        )
+      )}
+      {!data || list.length === 0 ? null : view === 'month' ? (
         <MonthView
           cursor={cursor}
           now={now}
@@ -714,8 +730,10 @@ export default function SchedulesPage() {
         {creating !== null && (
           <ScheduleForm
             initial={creating}
-            onDone={() => {
+            onDone={startAt => {
               setCreating(null)
+              // show the month of its first run, which may be far from the one on screen
+              setCursor(startAt)
               void reload()
             }}
           />

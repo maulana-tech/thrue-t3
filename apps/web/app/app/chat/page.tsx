@@ -164,6 +164,8 @@ export default function ChatPage() {
     const content = text.trim()
     if (!content) return false
     void ask(current, [...current.messages.filter(m => m.role !== 'error'), { role: 'user', content }])
+    // the document went with this message; a composer that mounts next must not put it back
+    setAttach(null)
     if (current.id === draft.id) setDraft(newChat(current.preset))
     return true
   }

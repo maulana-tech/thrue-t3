@@ -9,7 +9,19 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Confirm } from '@/components/ui/confirm'
 import { toast } from '@/components/ui/toast'
-import { amountText, closeLink, createLink, type Link, listLinks, money, type NewLink, parseAmount, short, stateOf } from '@/lib/links'
+import {
+  amountText,
+  closeLink,
+  createLink,
+  type Link,
+  listLinks,
+  money,
+  type NewLink,
+  parseAmount,
+  short,
+  stateOf,
+  withMade,
+} from '@/lib/links'
 import { cn } from '@/lib/utils'
 
 type Kind = 'fixed' | 'range'
@@ -202,7 +214,7 @@ export default function LinksPage() {
   const { data, error, reload } = useLoad(load)
   const [made, setMade] = useState<Link | null>(null)
   // invoices have their own page
-  const links = (data?.links ?? []).filter(l => !l.invoice)
+  const links = withMade(data?.links ?? [], made).filter(l => !l.invoice)
   const now = data?.now ?? Math.floor(Date.now() / 1000)
   const received = links.reduce((n, l) => n + l.paid_minor, 0)
   return (

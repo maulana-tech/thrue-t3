@@ -316,6 +316,10 @@ export default function ScanPage() {
         { text: crit ? `  (${crit} critical)` : '', tone: 'bad' },
       )
       write({ text: '     Rules ', tone: 'muted' }, rules, { text: '  · the code was not stored and not sent to a model', tone: 'muted' })
+      write({
+        text: '  Not flagged on purpose: addresses at example or test domains, wallet addresses, amounts, and payment calls that send an exact amount.',
+        tone: 'muted',
+      })
       setExit(all.length ? 1 : 0)
       if (!all.length) toast.ok('No known pattern found', `${files.length} ${files.length === 1 ? 'file' : 'files'} scanned`)
     } catch (e) {

@@ -23,6 +23,8 @@ Files that cannot hold code are skipped: images, archives, lock files, `node_mod
 | **Money risks** (`finance`) | payment code that is easy to get wrong: a hard-coded recipient, treasury or beneficiary address, an unlimited token approval (`approve(…, type(uint256).max)`), and `tx.origin` used to check who is calling |
 | **Everything** (`all`)      | everything above                                                                                                                                                                                             |
 
+**Not flagged on purpose**, because code is full of them and none of them leaks anything: e-mail addresses at documentation domains (`example.com`, `.test`, `.invalid`, `.localhost`), wallet addresses, amounts, and a payment call that sends an exact amount, such as `transfer(to, amount)`. To test the scan with a fake address, use a domain that is not reserved, such as `sari@contoh.co.id`.
+
 **Also report** takes names or other values to look for, separated by commas, for example a client's name that should not be in the code. They are reported like any finding.
 
 Findings show the line with the value replaced, such as `const key = "[API_KEY]"`, so the page never shows the secret again.

@@ -123,5 +123,7 @@ export function useLoad<T>(load: () => Promise<T>) {
   useEffect(() => {
     void reload()
   }, [reload])
-  return { ...state, reload }
+  // what a write just returned: a read straight after a write can still come back with the old value
+  const set = useCallback((data: T) => setState({ data }), [])
+  return { ...state, reload, set }
 }

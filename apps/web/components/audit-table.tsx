@@ -13,7 +13,15 @@ const ACTION: Record<AuditEntry['action'], string> = {
   link_payment: 'Payment link paid',
   payout: 'Payroll line paid',
   id_proof: 'Identity proof made',
+  schedule_set: 'Schedule saved',
+  schedule_delete: 'Schedule deleted',
 }
+// a payment decision says what it was for, from contract 0.9.4 on
+const PURPOSE: Record<string, string> = { payroll: 'Payroll run', invoice: 'Invoice payment', agent: 'Agent payment' }
+const actionOf = (e: AuditEntry) =>
+  (e.action === 'guard_action' || e.action === 'resolve_action') && e.purpose && PURPOSE[e.purpose]
+    ? `${PURPOSE[e.purpose]}${e.action === 'resolve_action' ? ': your decision' : ''}`
+    : (ACTION[e.action] ?? label(e.action))
 const TONE: Record<string, 'ok' | 'warn' | 'neutral'> = {
   ok: 'ok',
   allowed: 'ok',
@@ -25,6 +33,9 @@ const TONE: Record<string, 'ok' | 'warn' | 'neutral'> = {
   paid: 'ok',
   outside_terms: 'warn',
   issued: 'ok',
+  created: 'ok',
+  updated: 'ok',
+  deleted: 'neutral',
 }
 
 export function Counts({ counts }: { counts: Count[] }) {
@@ -59,7 +70,7 @@ export function AuditTable({ entries }: { entries: AuditEntry[] | undefined }) {
           <TableRow key={e.audit_ref}>
             <TableCell className="whitespace-nowrap text-muted-foreground">{formatTime(e.at)}</TableCell>
             <TableCell>
-              <span className="whitespace-nowrap">{ACTION[e.action] ?? e.action}</span>
+              <span className="whitespace-nowrap">{actionOf(e)}</span>
               {e.provider && (
                 <span className="block text-xs break-all text-muted-foreground">{[e.provider, e.model].filter(Boolean).join(' · ')}</span>
               )}
