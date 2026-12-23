@@ -10,7 +10,7 @@ import { failing, type Summary, sarif, text } from './report.ts'
 
 export const VERSION = '0.2.0'
 
-/** The public Thrue-Term gateway on the T3N testnet. THRUE_TENANT_DID points --enclave at another one. */
+/** The public Thrue-T3 gateway on the T3N testnet. THRUE_TENANT_DID points --enclave at another one. */
 export const DEFAULT_TENANT_DID = 'did:t3n:02153a2434e7972d33573f024aedfc530c76a3a3'
 export const APP_URL = 'https://thrue-seven.vercel.app'
 const CLAIM_URL = 'https://www.terminal3.io/claim-page'
@@ -29,7 +29,7 @@ By default the rules run on this machine and nothing is sent anywhere.
   --term <value>        also report this value (a name, a company); repeatable
   --config <file>       default ${CONFIG_FILE}
   --baseline            add every current finding to the config's ignore list, then exit 0
-  --enclave             run the rules in the Thrue-Term gateway on T3N; the call is recorded in your history
+  --enclave             run the rules in the Thrue-T3 gateway on T3N; the call is recorded in your history
   -h, --help            this text
   -v, --version         the version
 
@@ -37,7 +37,7 @@ By default the rules run on this machine and nothing is sent anywhere.
   T3N_API_KEY                           your own T3N key: the call is sealed to the enclave and paid from your credits
                                         (free test credits: ${CLAIM_URL}), or
   THRUE_AGENT_KEY and THRUE_OWNER_DID   an agent the owner allowed to scan (for CI).
-  THRUE_TENANT_DID                      another gateway; the public Thrue-Term gateway by default.
+  THRUE_TENANT_DID                      another gateway; the public Thrue-T3 gateway by default.
 Exit codes: 0 no finding at --fail-on or above, 1 findings, 2 usage or other error.`
 
 const MODES = ['secrets', 'pii', 'finance', 'all']

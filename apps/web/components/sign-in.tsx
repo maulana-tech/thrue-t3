@@ -28,7 +28,7 @@ export function SignIn({
     <div className="grid min-h-svh lg:grid-cols-2">
       <aside className="theme-light relative hidden flex-col bg-cobalt text-white lg:flex">
         <div className="p-6">
-          <Link href="/" aria-label="Thrue-Term home">
+          <Link href="/" aria-label="Thrue-T3 home">
             <Wordmark />
           </Link>
         </div>
@@ -48,7 +48,7 @@ export function SignIn({
           <ThemeToggle />
         </div>
         <div className="mb-10 lg:hidden">
-          <Link href="/" aria-label="Thrue-Term home">
+          <Link href="/" aria-label="Thrue-T3 home">
             <Wordmark />
           </Link>
         </div>
@@ -89,7 +89,7 @@ export function SignIn({
                   Try it without a T3N wallet
                 </Button>
                 <p className="text-xs text-muted-foreground">
-                  With e-mail, Google or any wallet. Thrue-Term pays for your calls, through its own agent.
+                  With e-mail, Google or any wallet. Thrue-T3 pays for your calls, through its own agent.
                 </p>
               </div>
             )}

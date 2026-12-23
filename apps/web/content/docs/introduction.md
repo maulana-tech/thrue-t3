@@ -1,6 +1,6 @@
 # Introduction
 
-Thrue-Term lets a finance team use a language model, pay people and get paid without handing the sensitive parts to anyone. The work happens inside a confidential enclave on the [Terminal 3](https://www.terminal3.io) network, so the rules are kept by the contract that runs there, not by a prompt, a browser or our server.
+Thrue-T3 lets a finance team use a language model, pay people and get paid without handing the sensitive parts to anyone. The work happens inside a confidential enclave on the [Terminal 3](https://www.terminal3.io) network, so the rules are kept by the contract that runs there, not by a prompt, a browser or our server.
 
 ```cards
 Quickstart | Sign in and ask your first private question in five minutes. | /docs/quickstart
@@ -11,7 +11,7 @@ Payment rules | Allowlists, limits and approvals that every payment goes through
 
 ## What it does
 
-Thrue-Term is three guards in one contract, and an app built on them.
+Thrue-T3 is three guards in one contract, and an app built on them.
 
 | Guard         | It                                                                                                                                           | Pages                                                                                          |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |

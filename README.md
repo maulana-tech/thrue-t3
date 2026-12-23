@@ -1,6 +1,6 @@
-# Thrue-Term
+# Thrue-T3
 
-Send finance text or code to an LLM without sending the sensitive parts. Thrue-Term is a gateway that runs inside a [Terminal 3](https://www.terminal3.io) confidential enclave (Intel TDX), so the rules are enforced by the contract and not by a prompt or by client code.
+Send finance text or code to an LLM without sending the sensitive parts. Thrue-T3 is a gateway that runs inside a [Terminal 3](https://www.terminal3.io) confidential enclave (Intel TDX), so the rules are enforced by the contract and not by a prompt or by client code.
 
 > **Status: prototype on testnet.** The contract runs on the T3N testnet (`thrue-gateway` 0.9.1, deployment 1379) and the app is live at **<https://thrue-seven.vercel.app>**. Do not use real customer data.
 

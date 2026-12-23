@@ -46,7 +46,7 @@ export const revokeProof = (call: Call, id: string) => call<{ proof: Proof }>('i
 
 /** What the wallet signs; the enclave rebuilds the same text, so it must match to the byte. */
 export const walletMessage = (address: string, did: string, issuedAt: number) =>
-  `Thrue-Term wallet proof\nWallet: ${address.toLowerCase()}\nAccount: ${did}\nIssued: ${issuedAt}`
+  `Thrue-T3 wallet proof\nWallet: ${address.toLowerCase()}\nAccount: ${did}\nIssued: ${issuedAt}`
 
 const utf8Hex = (text: string) => `0x${[...new TextEncoder().encode(text)].map(b => b.toString(16).padStart(2, '0')).join('')}`
 

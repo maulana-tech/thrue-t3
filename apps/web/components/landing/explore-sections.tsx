@@ -208,7 +208,7 @@ export function ExploreSections() {
                 <div className={styles.aiPixels} />
                 <div className={styles.miniWindow}>
                   <div className={styles.windowBar}>
-                    <span>{p.icon} THRUE-TERM</span>
+                    <span>{p.icon} THRUE-T3</span>
                     <EyeOff size={15} />
                   </div>
                   <div className={styles.aiSteps}>

@@ -1,5 +1,5 @@
 name: thrue-scan
-description: Find leaked secrets, personal data and risky payment code with the Thrue-Term sec-guard rules.
+description: Find leaked secrets, personal data and risky payment code with the Thrue-T3 sec-guard rules.
 inputs:
   mode:
     description: secrets, pii, finance or all

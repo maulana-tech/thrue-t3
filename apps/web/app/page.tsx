@@ -216,7 +216,7 @@ export default function Landing() {
         <div className="mt-[12vh] flex flex-wrap items-end justify-between gap-6 border-t border-white/10 pt-8">
           <span className="inline-flex items-end gap-4">
             <Mark className="h-[clamp(1.8rem,4vw,4rem)]" />
-            <span className="font-mono text-[clamp(1.5rem,4.4vw,4.5rem)] leading-none tracking-[0.12em] whitespace-nowrap">THRUE-TERM</span>
+            <span className="font-mono text-[clamp(1.5rem,4.4vw,4.5rem)] leading-none tracking-[0.12em] whitespace-nowrap">THRUE-T3</span>
           </span>
           <p className="font-mono text-[11px] text-white/50">Live on the T3N testnet. Test funds only; do not use real customer data.</p>
         </div>

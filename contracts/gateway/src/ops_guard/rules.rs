@@ -58,7 +58,7 @@ pub struct Rules {
     /// Every request an agent makes waits for the owner, however small.
     #[serde(default)]
     pub agents_need_approval: bool,
-    /// Pay only wallets whose holder proved control of them in Thrue-Term (identity). Names cannot be proven.
+    /// Pay only wallets whose holder proved control of them in Thrue-T3 (identity). Names cannot be proven.
     #[serde(default)]
     pub verified_wallets_only: bool,
 }

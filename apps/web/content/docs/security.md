@@ -1,6 +1,6 @@
 # Who sees what
 
-Thrue-Term keeps the sensitive parts away from the model, but it is honest about everyone else who handles a call. This page lists every party.
+Thrue-T3 keeps the sensitive parts away from the model, but it is honest about everyone else who handles a call. This page lists every party.
 
 ## The path of a call
 

@@ -5,7 +5,7 @@ use sha3::{Digest, Keccak256};
 
 /// What the wallet signs. It names the account, so a signature for one account cannot be used for another.
 pub fn message(address: &str, subject: &str, issued_at: u64) -> String {
-    format!("Thrue-Term wallet proof\nWallet: {}\nAccount: did:t3n:{subject}\nIssued: {issued_at}", address.to_ascii_lowercase())
+    format!("Thrue-T3 wallet proof\nWallet: {}\nAccount: did:t3n:{subject}\nIssued: {issued_at}", address.to_ascii_lowercase())
 }
 
 fn keccak(data: &[u8]) -> [u8; 32] {

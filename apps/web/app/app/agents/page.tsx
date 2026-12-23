@@ -171,8 +171,8 @@ await call('guard-action', {
       </PageHeader>
       {sponsored && (
         <Banner tone="info">
-          You signed in to Thrue-Term, which acts for you without a T3N account of your own. To let another agent act for you, sign in with
-          a T3N wallet instead.
+          You signed in to Thrue-T3, which acts for you without a T3N account of your own. To let another agent act for you, sign in with a
+          T3N wallet instead.
         </Banner>
       )}
       {problem && (

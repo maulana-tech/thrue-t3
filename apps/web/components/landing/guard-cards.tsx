@@ -254,7 +254,7 @@ export function GuardCards() {
               <div className={styles.window}>
                 <div className={styles.toolbar}>
                   <span className={styles.brand}>
-                    <Mark className="h-3.5" /> THRUE-TERM
+                    <Mark className="h-3.5" /> THRUE-T3
                   </span>
                   <span className={styles.windowLabel}>{c.window}</span>
                 </div>

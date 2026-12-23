@@ -8,7 +8,7 @@ export const DOCS: DocGroup[] = [
   {
     title: 'Getting started',
     pages: [
-      { slug: '', title: 'Introduction', summary: 'What Thrue-Term is, and what it promises and does not.' },
+      { slug: '', title: 'Introduction', summary: 'What Thrue-T3 is, and what it promises and does not.' },
       { slug: 'quickstart', title: 'Quickstart', summary: 'From nothing to your first private question, in five minutes.' },
       {
         slug: 'concepts',

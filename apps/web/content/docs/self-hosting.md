@@ -1,6 +1,6 @@
 # Run your own
 
-Thrue-Term has no backend of its own: the guards run as one contract on T3N, the web app only reaches it, and a small Worker runs schedules. This page is the order of setup; [`docs/deploy.md`](https://github.com/maulana-tech/thrue-t3/blob/main/docs/deploy.md) has every detail.
+Thrue-T3 has no backend of its own: the guards run as one contract on T3N, the web app only reaches it, and a small Worker runs schedules. This page is the order of setup; [`docs/deploy.md`](https://github.com/maulana-tech/thrue-t3/blob/main/docs/deploy.md) has every detail.
 
 ## What runs where
 

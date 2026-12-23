@@ -58,7 +58,7 @@ type Tree = { sha: string; truncated: boolean; tree: { path: string; type: strin
 
 /**
  * Reads a GitHub repository in this browser. The token, if given, goes only to api.github.com and is not kept.
- * The code goes from here to the enclave; Thrue-Term's server never sees it.
+ * The code goes from here to the enclave; Thrue-T3's server never sees it.
  */
 export async function readRepo(
   repo: Repo,

@@ -1,4 +1,4 @@
-# Thrue-Term system design
+# Thrue-T3 system design
 
 Status: built and tested locally. **Not yet deployed to the T3N testnet**: that needs a funded `T3N_API_KEY` and a `FEATHERLESS_API_KEY`.
 

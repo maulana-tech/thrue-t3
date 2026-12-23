@@ -154,7 +154,7 @@ export function DocsHeader() {
         </button>
         <Link href="/" className="flex items-center gap-2.5">
           <Mark className="h-5 text-cobalt" />
-          <span className="font-mono text-[13px] tracking-[0.12em]">THRUE-TERM</span>
+          <span className="font-mono text-[13px] tracking-[0.12em]">THRUE-T3</span>
         </Link>
         <Link href="/docs" className="rounded bg-cobalt/[0.08] px-2 py-0.5 font-mono text-[11px] tracking-wider text-cobalt uppercase">
           Docs

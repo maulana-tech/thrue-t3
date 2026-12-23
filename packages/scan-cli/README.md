@@ -1,6 +1,6 @@
 # thrue-scan
 
-Finds leaked secrets, personal data and risky payment code before you share or merge it. It runs the Thrue-Term
+Finds leaked secrets, personal data and risky payment code before you share or merge it. It runs the Thrue-T3
 sec-guard rules: the same Rust code that runs in the T3N enclave, compiled to WebAssembly.
 
 ```sh
@@ -34,7 +34,7 @@ new ones fail.
 
 ## In the T3N enclave
 
-With `--enclave` the same rules run inside the Thrue-Term gateway on T3N, and the call is recorded in your own history
+With `--enclave` the same rules run inside the Thrue-T3 gateway on T3N, and the call is recorded in your own history
 there: counts by type, never the code.
 
 ```sh

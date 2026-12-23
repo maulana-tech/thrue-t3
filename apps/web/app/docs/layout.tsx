@@ -5,8 +5,8 @@ import { DocsNav } from '@/components/docs-site/nav'
 import './docs.css'
 
 export const metadata: Metadata = {
-  title: { default: 'Docs · Thrue-Term', template: '%s · Thrue-Term docs' },
-  description: 'How Thrue-Term hides, checks and keeps your finance data, page by page.',
+  title: { default: 'Docs · Thrue-T3', template: '%s · Thrue-T3 docs' },
+  description: 'How Thrue-T3 hides, checks and keeps your finance data, page by page.',
 }
 
 export default function DocsLayout({ children }: { children: ReactNode }) {

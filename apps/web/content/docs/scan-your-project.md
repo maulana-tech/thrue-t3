@@ -17,7 +17,7 @@ export T3N_API_KEY=…   # the key from https://www.terminal3.io/claim-page
 npx thrue-scan --enclave
 ```
 
-It scans every file git tracks, in batches below 32 KiB, sealed to the enclave. Nothing else is needed: the public Thrue-Term gateway is the default, and a scan asks for no permission, because it reaches no host outside the enclave.
+It scans every file git tracks, in batches below 32 KiB, sealed to the enclave. Nothing else is needed: the public Thrue-T3 gateway is the default, and a scan asks for no permission, because it reaches no host outside the enclave.
 
 Without `--enclave`, the same rules run on your machine and nothing is sent anywhere.
 

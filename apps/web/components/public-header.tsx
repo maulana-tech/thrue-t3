@@ -24,7 +24,7 @@ export function PublicHeader() {
       <div className="flex items-center justify-between gap-4 px-4 py-4 md:px-6 md:py-5">
         <Link
           href="/"
-          aria-label="Thrue-Term home"
+          aria-label="Thrue-T3 home"
           className="shrink-0 text-white transition-colors duration-300 group-data-[tone=light]/h:text-cobalt"
         >
           <Wordmark />

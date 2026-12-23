@@ -2,7 +2,7 @@
   "name": "thrue-scan",
   "version": "0.2.0",
   "private": true,
-  "description": "Find leaked secrets, personal data and risky payment code. Runs the Thrue-Term sec-guard rules locally, or in the T3N enclave.",
+  "description": "Find leaked secrets, personal data and risky payment code. Runs the Thrue-T3 sec-guard rules locally, or in the T3N enclave.",
   "type": "module",
   "bin": {
     "thrue-scan": "./dist/thrue-scan.js"
