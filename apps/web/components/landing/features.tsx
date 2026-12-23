@@ -9,6 +9,7 @@ import {
   ReceiptIcon,
   ScanSearchIcon,
   SendIcon,
+  SirenIcon,
 } from 'lucide-react'
 import Link from 'next/link'
 
@@ -93,6 +94,18 @@ const GROUPS: { label: string; items: Feature[] }[] = [
       },
     ],
   },
+  {
+    label: 'Coming soon',
+    items: [
+      {
+        href: '/docs/watchdog',
+        title: 'Watchdog for your SOC',
+        body: 'Watches the enclave’s audit trail, the system’s logs and the enclave itself, raises alerts on rules you set, and sends them to Slack, a webhook or a SIEM such as Splunk, Elastic or Datadog. Types and counts only, never your text.',
+        icon: SirenIcon,
+        tag: 'Soon',
+      },
+    ],
+  },
 ]
 
 export function Features() {
@@ -105,10 +118,10 @@ export function Features() {
           </p>
           <ul data-stagger className="grid gap-3 md:grid-cols-3">
             {g.items.map(f => (
-              <li key={f.href}>
+              <li key={f.href} className={f.tag === 'Soon' ? 'md:col-span-3' : undefined}>
                 <Link
                   href={f.href}
-                  className="group flex h-full min-h-[11rem] flex-col md:min-h-[15rem] rounded-[4px] bg-white/[0.06] p-5 outline-none transition-colors hover:bg-white/[0.12] focus-visible:ring-2 focus-visible:ring-white/60"
+                  className={`group flex h-full min-h-[11rem] flex-col rounded-[4px] p-5 outline-none transition-colors hover:bg-white/[0.12] focus-visible:ring-2 focus-visible:ring-white/60 md:min-h-[15rem] ${f.tag === 'Soon' ? 'border border-dashed border-white/25 bg-transparent' : 'bg-white/[0.06]'}`}
                 >
                   <span className="flex items-start justify-between gap-3">
                     <span className="grid size-10 place-items-center rounded-[4px] bg-white/[0.08] transition-colors group-hover:bg-cobalt">
@@ -116,7 +129,7 @@ export function Features() {
                     </span>
                     <span
                       className={
-                        f.tag === 'New'
+                        f.tag === 'New' || f.tag === 'Soon'
                           ? 'rounded-[3px] bg-white px-1.5 py-0.5 font-mono text-[10px] tracking-wider text-cobalt uppercase'
                           : 'font-mono text-[10px] tracking-wider text-white/50 uppercase'
                       }
