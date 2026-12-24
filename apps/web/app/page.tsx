@@ -5,6 +5,7 @@ import { Features } from '@/components/landing/features'
 import { LandingFX } from '@/components/landing/fx'
 import { GuardCards } from '@/components/landing/guard-cards'
 import { NetworkCircle } from '@/components/landing/network'
+import { ScanCli } from '@/components/landing/scan-cli'
 import { ArrowLink, Mark, MonoLabel, PixelBand } from '@/components/pieces'
 import { PublicHeader } from '@/components/public-header'
 
@@ -136,6 +137,8 @@ export default function Landing() {
 
         <ExploreSections />
 
+        <ScanCli />
+
         <section id="uses" data-tone="dark" className="relative scroll-mt-20 overflow-hidden bg-cobalt px-4 py-[16vh] md:px-6">
           <h2 data-split className={`max-w-[56rem] ${H2}`}>
             For the work you would rather not paste.
@@ -205,6 +208,7 @@ export default function Landing() {
               ['#redaction', 'What the model sees'],
               ['#developers', 'For agents'],
               ['#limits', 'Who sees what'],
+              ['#cli', 'In your terminal'],
               ['#uses', 'Uses'],
             ].map(([href, label]) => (
               <a key={href} href={href} className="hover:underline">
