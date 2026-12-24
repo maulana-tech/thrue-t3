@@ -9,7 +9,8 @@ import './globals.css'
 
 export const metadata: Metadata = {
   title: { default: 'Thrue-T3', template: '%s · Thrue-T3' },
-  description: 'Send finance text or code to an LLM without sending the sensitive parts that were detected.',
+  description:
+    'Your data stays private, even from the AI. Thrue-T3 runs inside a Terminal 3 enclave: account numbers, amounts and keys are hidden from the model, and payments and card spends are checked against your rules.',
 }
 
 export default function RootLayout({ children }: { children: ReactNode }) {
