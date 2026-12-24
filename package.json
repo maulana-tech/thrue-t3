@@ -24,7 +24,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.8",
-    "@terminal3/t3n-sdk": "5.49.0",
+    "@terminal3/t3n-sdk": "5.51.1",
     "@thrue/ai-guard": "workspace:*",
     "@thrue/ops-guard": "workspace:*",
     "@thrue/sec-guard": "workspace:*",

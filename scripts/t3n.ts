@@ -7,6 +7,7 @@
 //   pnpm t3n smoke               run all three guards once with invented data (spends credits)
 //   pnpm t3n stats               write public usage totals to apps/web/public/t3n-usage.json
 //   pnpm t3n balance             show the tenant's available T3N credits
+//   pnpm t3n public              let callers outside the tenant (users, agents) reach the current version again
 //   pnpm t3n agents <n> [credits]  make sure the trial pool has n agents of GATEWAY_ORG_DID, each funded once with
 //                                  `credits` (50000 by default) from the operator's balance, and publish the pool.
 //                                  Their keys go to my-t3n-app/.env, which git ignores; THRUE_AGENT_POOL there is the
@@ -77,7 +78,7 @@ async function deploy() {
 
   let current = await readDeployment()
   if (current?.tenant_did !== session.did || current.version !== version) {
-    const { contract_id, name } = await tenant.contracts.register({ tail: CONTRACT_TAIL, version, wasm })
+    const { contract_id, name } = await tenant.contracts.register({ tail: CONTRACT_TAIL, version, wasm, public_functions: await exports() })
     current = { tenant_did: session.did, version, contract_id, wasm_sha256 }
     await writeFile(DEPLOYMENT, `${JSON.stringify(current, null, 2)}\n`)
     line(`Registered ${name} ${version} as contract ${contract_id}`)
@@ -94,6 +95,25 @@ async function deploy() {
     line(`  ${exists ? 'updated' : 'created'} ${tail}`)
   }
   line(`\nSet THRUE_TENANT_DID=${session.did} for the web app.`)
+}
+
+/**
+ * Every export of the contract. T3N lets only the tenant's own members call a function it was not told is public, and
+ * every caller of the gateway is outside the tenant: people with their own wallet, the server's agent, trial agents.
+ * The contract checks each caller itself (owner only, sponsor only, operator only), so all of them are listed.
+ */
+async function exports(): Promise<string[]> {
+  const wit = await readFile(path('contracts/gateway/wit/world.wit'), 'utf8')
+  const names = [...wit.matchAll(/^\s{2}([a-z][a-z-]*):\s+func\(/gm)].map(m => m[1]!)
+  if (names.length < 10) throw new Error('Could not read the exports from world.wit')
+  return names
+}
+
+async function publicFunctions() {
+  const { tenant } = await operator()
+  const list = await exports()
+  await tenant.contracts.setPublicFunctions({ tail: CONTRACT_TAIL, public_functions: list })
+  line(`${list.length} functions of the current version are callable from outside the tenant`)
 }
 
 async function seal(model = 'Qwen/Qwen2.5-72B-Instruct') {
@@ -258,6 +278,7 @@ const commands: Record<string, (arg?: string, more?: string) => Promise<void>> =
   stats,
   balance,
   agents,
+  public: publicFunctions,
 }
 const [name = '', arg, more] = process.argv.slice(2)
 const command = Object.hasOwn(commands, name) ? commands[name] : undefined

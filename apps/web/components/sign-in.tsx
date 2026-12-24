@@ -89,7 +89,7 @@ export function SignIn({
                   Try it without a T3N wallet
                 </Button>
                 <p className="text-xs text-muted-foreground">
-                  With e-mail, Google or any wallet. Thrue-T3 pays for your calls, through its own agent.
+                  With e-mail, Google or any wallet. You get a T3N agent of your own, funded by Thrue-T3.
                 </p>
               </div>
             )}

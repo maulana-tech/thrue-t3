@@ -24,7 +24,7 @@ Your T3N DID is your account, every call is yours and paid from your own test cr
 
 ### Or: try it without a T3N wallet
 
-Choose **Try it without a T3N wallet**. You sign in with e-mail, Google or any wallet, and the operator's server calls the enclave for you with its own agent and pays.
+Choose **Try it without a T3N wallet**. You sign in with e-mail, Google or any wallet, and you are given a **T3N agent of your own**: an agent of the operator's organisation, funded with test credits, that only ever acts for you. The enclave keeps that pairing, so you get the same agent each time. Calls to a model or the chain still go through the operator's server agent, which holds the outbound grant. When the trial agents run out, the server agent carries all your calls.
 
 ```sequence
 actors: You, Browser, Thrue server, Enclave

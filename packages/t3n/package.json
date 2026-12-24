@@ -15,7 +15,7 @@
     "test": "node --test test/*.test.ts"
   },
   "dependencies": {
-    "@terminal3/t3n-sdk": "5.49.0",
+    "@terminal3/t3n-sdk": "5.51.1",
     "@terminal3/t3n-client": "0.11.0"
   }
 }
