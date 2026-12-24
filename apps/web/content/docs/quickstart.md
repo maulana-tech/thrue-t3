@@ -1,6 +1,6 @@
 # Quickstart
 
-You need a browser and a T3N wallet with free test credits. If you have neither yet, you can start with the trial, where the app pays for your calls.
+You need a browser. Sign in with e-mail, Google or any wallet, and connect your T3N wallet when you have one: until then the app gives you a T3N agent of your own and pays for it.
 
 ## 1. Get a T3N wallet
 
@@ -10,7 +10,9 @@ To look around first, open [thrue-seven.vercel.app/app](https://thrue-seven.verc
 
 ## 2. Sign in
 
-Open [thrue-seven.vercel.app/app](https://thrue-seven.vercel.app/app) and choose **Sign in with your T3N wallet**. You sign one message; the first time, the app also asks T3N to let the gateway reach the model and the chain for you.
+Open [thrue-seven.vercel.app/app](https://thrue-seven.vercel.app/app) and choose **Sign in**, then **Connect T3N wallet** on the Overview or in the account menu. Use your browser wallet, or paste your T3N key: it stays in the tab's memory, is never sent to Thrue-T3's server and is not stored. You sign one message; the first time, the app also asks T3N to let the gateway reach the model and the chain for you. **Back to the trial account** returns to the trial without signing out.
+
+To skip the e-mail sign-in altogether, choose **Sign in with your T3N wallet only**.
 
 ```sequence
 actors: You, Wallet, Browser, Enclave
@@ -22,9 +24,9 @@ Browser -> Enclave: each call, encrypted and signed by your wallet
 
 Your T3N DID is your account, every call is yours and paid from your own test credits, and no server can call for you.
 
-### Or: try it without a T3N wallet
+### Without a T3N wallet
 
-Choose **Try it without a T3N wallet**. You sign in with e-mail, Google or any wallet, and the operator's server calls the enclave for you with its own agent and pays.
+You only choose **Sign in**. You sign in with e-mail, Google or any wallet, and you are given a **T3N agent of your own**: an agent of the operator's organisation, funded with test credits, that only ever acts for you. The enclave keeps that pairing, so you get the same agent each time. Calls to a model or the chain still go through the operator's server agent, which holds the outbound grant. When the trial agents run out, the server agent carries all your calls.
 
 ```sequence
 actors: You, Browser, Thrue server, Enclave

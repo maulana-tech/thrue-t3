@@ -62,4 +62,5 @@ interface contracts {
   // Audit
   history:        func(req: generic-input) -> result<list<u8>, string>;
   stats:          func(req: generic-input) -> result<list<u8>, string>;
+  user-agent:     func(req: generic-input) -> result<list<u8>, string>;
 }

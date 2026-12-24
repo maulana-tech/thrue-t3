@@ -11,7 +11,27 @@ const enc = new TextEncoder()
 const hex = (b: Uint8Array) => Array.from(b, x => x.toString(16).padStart(2, '0')).join('')
 const b64url = (b: Uint8Array) => Buffer.from(b).toString('base64url')
 
-export type SponsorConfig = { apiKey: string; tenantDid: string; secret: string; privyAppId?: string; hosts: string[] }
+export type SponsorConfig = {
+  apiKey: string
+  tenantDid: string
+  secret: string
+  privyAppId?: string
+  hosts: string[]
+  /** Trial agents by DID hex: each trial user is given one, so their calls are billed to a T3N DID of their own. */
+  pool: Map<string, string>
+}
+
+/** THRUE_AGENT_POOL: `{"<40 hex>": "<agent key>", …}`, from `pnpm t3n agents`. Anything else is an empty pool. */
+function readPool(text: string | undefined): Map<string, string> {
+  try {
+    const v = JSON.parse(text ?? '{}') as Record<string, unknown>
+    return new Map(
+      Object.entries(v).filter((e): e is [string, string] => /^[0-9a-f]{40}$/.test(e[0]) && typeof e[1] === 'string' && !!e[1]),
+    )
+  } catch {
+    return new Map()
+  }
+}
 
 /** Null when the server is not set up for sponsored sign-in. */
 export function sponsorConfig(): SponsorConfig | null {
@@ -24,7 +44,7 @@ export function sponsorConfig(): SponsorConfig | null {
     .split(',')
     .map(h => h.trim())
     .filter(Boolean)
-  return { apiKey, tenantDid, secret, privyAppId, hosts }
+  return { apiKey, tenantDid, secret, privyAppId, hosts, pool: readPool(process.env.THRUE_AGENT_POOL) }
 }
 
 async function sha256(text: string) {
@@ -44,23 +64,26 @@ async function hmac(secret: string, data: string) {
 // short, because the app renews it by itself when it ends; THRUE_SESSION_SECONDS changes it, for tests
 const SESSION_SECONDS = Math.max(60, Number(process.env.THRUE_SESSION_SECONDS) || 2 * 3600)
 
-/** A session token: `<user>.<expiry>.<mac>`. It names no person, only the derived id. */
-export async function issueToken(secret: string, user: string) {
-  const body = `${user}.${Math.floor(Date.now() / 1000) + SESSION_SECONDS}`
+/**
+ * A session token: `<user>.<agent>.<expiry>.<mac>`, where `agent` is the user's trial agent as 40 hex, or `0` for none.
+ * It names no person, only the derived id.
+ */
+export async function issueToken(secret: string, user: string, agent?: string) {
+  const body = `${user}.${agent ?? '0'}.${Math.floor(Date.now() / 1000) + SESSION_SECONDS}`
   return { token: `${body}.${b64url(await hmac(secret, body))}`, expiresIn: SESSION_SECONDS }
 }
 
-export async function readToken(secret: string, header: string | null): Promise<string | null> {
-  const token = header?.match(/^Bearer ([0-9a-f]{40}\.\d+\.[\w-]+)$/)?.[1]
+export async function readToken(secret: string, header: string | null): Promise<{ user: string; agent?: string } | null> {
+  const token = header?.match(/^Bearer ([0-9a-f]{40}\.(?:[0-9a-f]{40}|0)\.\d+\.[\w-]+)$/)?.[1]
   if (!token) return null
-  const [user, exp, mac] = token.split('.') as [string, string, string]
-  const want = b64url(await hmac(secret, `${user}.${exp}`))
+  const [user, agent, exp, mac] = token.split('.') as [string, string, string, string]
+  const want = b64url(await hmac(secret, `${user}.${agent}.${exp}`))
   // compare in constant time for strings of equal length
   if (want.length !== mac.length) return null
   let diff = 0
   for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ mac.charCodeAt(i)
   if (diff !== 0 || Number(exp) < Date.now() / 1000) return null
-  return user
+  return agent === '0' ? { user } : { user, agent }
 }
 
 let jwks: ReturnType<typeof createRemoteJWKSet> | undefined

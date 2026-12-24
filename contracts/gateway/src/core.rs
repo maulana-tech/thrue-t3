@@ -47,6 +47,8 @@ pub mod maps {
     pub const DOCS: &str = "tt-docs";
     /// A document's text, by user and id.
     pub const DOC_TEXTS: &str = "tt-doc-texts";
+    /// Trial agents: `agent:<agent hex>` is the user it belongs to, `user:<id>` the agent. Written once, never moved.
+    pub const USER_AGENTS: &str = "tt-user-agents";
 }
 
 pub trait Host {
@@ -215,11 +217,73 @@ pub fn with_user<H: Host>(h: &H, input: Option<&[u8]>, f: impl FnOnce(&Acting<'_
     let named = value.as_mut().and_then(Value::as_object_mut).and_then(|o| o.remove("for_user"));
     let Some(named) = named else { return f(&Acting { inner: h, user: None }, input) };
     let id = named.as_str().filter(|s| is_id(s)).ok_or_else(|| refuse("invalid_input", "for_user must be 40 lowercase hex"))?;
-    if !is_sponsor(h)? {
-        return Err(refuse("not_sponsor", "only the operator's server may act for a user"));
+    if !is_sponsor(h)? && !is_users_agent(h, id)? {
+        return Err(refuse("not_sponsor", "only the operator's server, or the user's own trial agent, may act for a user"));
     }
     let mut user = vec![SPONSORED];
     user.extend(hex::decode(id).map_err(|_| refuse("invalid_input", "for_user must be 40 lowercase hex"))?);
     let rest = serde_json::to_vec(&value).map_err(|_| refuse("internal", "the input could not be encoded"))?;
     f(&Acting { inner: h, user: Some(user) }, Some(&rest))
+}
+
+/// The operator's pool of trial agents, set in `tt-config` under `agent-pool` as `{"dids": ["did:t3n:<40 hex>", …]}`.
+/// Each one is an agent of the operator's organisation with credits of its own, so every trial user is billed to a T3N
+/// DID of their own instead of all of them to the one server.
+#[derive(serde::Deserialize)]
+struct Pool {
+    dids: Vec<String>,
+}
+
+fn bound(h: &impl Host, key: &str) -> Result<Option<String>, String> {
+    Ok(read(h, maps::USER_AGENTS, key)?.and_then(|b| serde_json::from_slice::<String>(&b).ok()).filter(|s| is_id(s)))
+}
+
+/// The call is a trial agent's own, for the one user it was given to. A grant from anyone does not count: the agent
+/// acts as itself, with its own key.
+fn is_users_agent(h: &impl Host, id: &str) -> Result<bool, String> {
+    let Some(me) = h.actor().filter(|_| !h.delegated()) else { return Ok(false) };
+    Ok(bound(h, &format!("agent:{}", hex::encode(me)))?.as_deref() == Some(id))
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UserAgentInput {
+    user: String,
+}
+
+/// The trial agent of `user`, given from the pool the first time: `{"agent": "did:t3n:…"}`, or `{"agent": null}` when
+/// the pool is used up. Only the operator's server may ask. An agent, once given, stays with its user.
+pub fn user_agent(h: &impl Host, input: Option<&[u8]>) -> Reply {
+    use sha2::{Digest, Sha256};
+    let req: UserAgentInput = parse(input)?;
+    if !is_id(&req.user) {
+        return Err(refuse("invalid_input", "user must be 40 lowercase hex"));
+    }
+    if !is_sponsor(h)? {
+        return Err(refuse("not_sponsor", "only the operator's server may ask this"));
+    }
+    let did = |a: &str| Value::String(format!("did:t3n:{a}"));
+    if let Some(a) = bound(h, &format!("user:{}", req.user))? {
+        return reply(&serde_json::json!({ "agent": did(&a), "new": false }));
+    }
+    let pool: Vec<String> = match read(h, maps::CONFIG, "agent-pool")? {
+        Some(b) => serde_json::from_slice::<Pool>(&b).map_err(|_| storage(h, "decode", maps::CONFIG))?.dids,
+        None => Vec::new(),
+    };
+    let pool: Vec<&str> = pool.iter().filter_map(|d| d.strip_prefix("did:t3n:")).filter(|a| is_id(a)).collect();
+    if pool.is_empty() {
+        return reply(&serde_json::json!({ "agent": null }));
+    }
+    // start where the user's id points, so two sign-ins at the same moment seldom reach for the same agent
+    let digest = Sha256::digest(req.user.as_bytes());
+    let start = u64::from_be_bytes(digest[..8].try_into().unwrap_or_default()) as usize % pool.len();
+    for k in 0..pool.len() {
+        let a = pool[(start + k) % pool.len()];
+        if bound(h, &format!("agent:{a}"))?.is_none() {
+            write(h, maps::USER_AGENTS, &format!("agent:{a}"), &req.user)?;
+            write(h, maps::USER_AGENTS, &format!("user:{}", req.user), &a)?;
+            return reply(&serde_json::json!({ "agent": did(a), "new": true, "custom": { "tt_op": "user_agent" } }));
+        }
+    }
+    reply(&serde_json::json!({ "agent": null }))
 }

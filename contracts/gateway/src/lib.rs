@@ -191,6 +191,9 @@ mod guest {
         fn history(req: GenericInput) -> Result<Vec<u8>, String> {
             core::with_user(&Node, req.input.as_deref(), |h, i| audit::history(h, i))
         }
+        fn user_agent(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::user_agent(&Node, req.input.as_deref())
+        }
         fn stats(req: GenericInput) -> Result<Vec<u8>, String> {
             core::with_user(&Node, req.input.as_deref(), |h, i| audit::stats(h, i))
         }
