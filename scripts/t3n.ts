@@ -7,11 +7,16 @@
 //   pnpm t3n smoke               run all three guards once with invented data (spends credits)
 //   pnpm t3n stats               write public usage totals to apps/web/public/t3n-usage.json
 //   pnpm t3n balance             show the tenant's available T3N credits
+//   pnpm t3n agents <n> [credits]  make sure the trial pool has n agents of GATEWAY_ORG_DID, each funded once with
+//                                  `credits` (50000 by default) from the operator's balance, and publish the pool.
+//                                  Their keys go to my-t3n-app/.env, which git ignores; THRUE_AGENT_POOL there is the
+//                                  value for the web server.
 // Keys come from the environment (T3N_API_KEY, FEATHERLESS_API_KEY) and are never written to a file.
 import { createHash } from 'node:crypto'
+import { chmodSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { formatTokens, TenantClient } from '@terminal3/t3n-sdk'
+import { formatTokens, TenantClient, toBaseUnits } from '@terminal3/t3n-sdk'
 import { ask } from '@thrue/ai-guard/gateway'
 import { getPolicy, requestPayment, setPolicy } from '@thrue/ops-guard'
 import { scan } from '@thrue/sec-guard'
@@ -173,7 +178,87 @@ async function balance() {
   line(`${formatTokens(b.available)} credits available (reserved ${formatTokens(b.reserved)})`)
 }
 
-const commands: Record<string, (arg?: string, more?: string) => Promise<void>> = { deploy, seal, sanctions, sponsor, smoke, stats, balance }
+// The trial pool's state lives in my-t3n-app/.env, so a run that stopped half way is resumed, never repeated: an agent is
+// created once and funded once. A slot left in "creating" or "funding" stops the run, to be checked by hand.
+const ENV_FILE = path('my-t3n-app/.env')
+const readEnv = (): Record<string, string> => {
+  const out: Record<string, string> = {}
+  for (const l of readFileSync(ENV_FILE, 'utf8').split('\n')) {
+    const m = /^\s*([A-Z][A-Z0-9_]*)\s*=\s*(.*)$/.exec(l)
+    if (m) out[m[1]!] = m[2]!.startsWith('"') ? JSON.parse(m[2]!) : m[2]!
+  }
+  return out
+}
+function saveEnv(values: Record<string, string>) {
+  let text = readFileSync(ENV_FILE, 'utf8')
+  for (const [name, value] of Object.entries(values)) {
+    if (/[\r\n]/.test(value)) throw new Error(`${name} must be one line`)
+    const row = `${name}=${JSON.stringify(value)}`
+    const re = new RegExp(`^\\s*${name}\\s*=.*$`, 'm')
+    text = re.test(text) ? text.replace(re, () => row) : `${text}${text.endsWith('\n') ? '' : '\n'}${row}\n`
+  }
+  writeFileSync(`${ENV_FILE}.tmp`, text, { mode: 0o600 })
+  renameSync(`${ENV_FILE}.tmp`, ENV_FILE)
+  chmodSync(ENV_FILE, 0o600)
+}
+
+async function agents(count?: string, credits?: string) {
+  const n = Number(count)
+  const amount = Number(credits ?? 50_000)
+  if (!Number.isInteger(n) || n < 1 || n > 200) throw new Error('Usage: pnpm t3n agents <1-200> [credits]')
+  if (!Number.isInteger(amount) || amount < 10_000 || amount > 1_000_000) throw new Error('credits must be 10000 to 1000000')
+  const org = readEnv().GATEWAY_ORG_DID
+  if (!org) throw new Error('GATEWAY_ORG_DID is not in my-t3n-app/.env')
+  const { session, tenant } = await operator()
+  const before = await session.client.getBalance()
+  for (let i = 1; i <= n; i++) {
+    const slot = `GATEWAY_POOL_${String(i).padStart(3, '0')}`
+    let e = readEnv()
+    const state = e[`${slot}_STATE`]
+    if (state === 'creating' || state === 'funding')
+      throw new Error(`${slot} stopped while ${state}. Check it under the organisation's agents, then set ${slot}_STATE by hand.`)
+    if (!state) {
+      saveEnv({ [`${slot}_STATE`]: 'creating' })
+      const agent = await session.client.createAgent(org, `Thrue-T3 trial ${i}`)
+      saveEnv({ [`${slot}_DID`]: agent.agentDid.value, [`${slot}_KEY`]: agent.apiKey, [`${slot}_STATE`]: 'created' })
+      line(`${slot}: created ${agent.agentDid.value}`)
+      e = readEnv()
+    }
+    if (e[`${slot}_STATE`] === 'created') {
+      saveEnv({ [`${slot}_STATE`]: 'funding' })
+      await session.client.fundAgent(e[`${slot}_DID`]!, toBaseUnits(amount), { note: 'Thrue-T3 trial agent' })
+      saveEnv({ [`${slot}_STATE`]: 'funded', [`${slot}_CREDITS`]: String(amount) })
+      line(`${slot}: funded with ${amount} credits`)
+    }
+  }
+  // every funded slot, also ones above n from an earlier, larger run
+  const e = readEnv()
+  const funded = Object.keys(e)
+    .filter(k => /^GATEWAY_POOL_\d{3}_STATE$/.test(k) && e[k] === 'funded')
+    .map(k => k.slice(0, -'_STATE'.length))
+    .sort()
+  const pool = Object.fromEntries(funded.map(s => [tenantHexOf(e[`${s}_DID`]!), e[`${s}_KEY`]!]))
+  await tenant.maps.entrySet(MAPS.config, 'agent-pool', JSON.stringify({ dids: Object.keys(pool).map(h => `did:t3n:${h}`) }))
+  saveEnv({ THRUE_AGENT_POOL: JSON.stringify(pool) })
+  const after = await session.client.getBalance()
+  line(`${funded.length} trial agents in the pool. Spent ${formatTokens(before.available - after.available)} credits.`)
+}
+const tenantHexOf = (did: string) => {
+  const m = /^did:t3n:([0-9a-f]{40})$/.exec(did)
+  if (!m) throw new Error('An agent DID did not look like did:t3n:<40 hex>')
+  return m[1]!
+}
+
+const commands: Record<string, (arg?: string, more?: string) => Promise<void>> = {
+  deploy,
+  seal,
+  sanctions,
+  sponsor,
+  smoke,
+  stats,
+  balance,
+  agents,
+}
 const [name = '', arg, more] = process.argv.slice(2)
 const command = Object.hasOwn(commands, name) ? commands[name] : undefined
 if (!command) {

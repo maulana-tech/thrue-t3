@@ -16,6 +16,8 @@ export type SessionState = {
   preview: boolean
   /** Signed in to this app's server, which calls the gateway for the person and pays for it. */
   sponsored: boolean
+  /** On the trial: the T3N agent given to this person, whose own credits pay for their calls. */
+  trialAgent?: string
   /** Gives the gateway permission to act for this user again. */
   allow: (modelHost?: string) => Promise<void>
   /** Lets the gateway reach the user's own model provider. */
@@ -59,7 +61,7 @@ async function post<T>(path: string, body: unknown, token?: string): Promise<T> 
 }
 
 /** A sponsored session: this server's token for one person. Kept in sessionStorage, so a reload keeps it. */
-type Stored = { token: string; user: string; tenant: string; expires_at: number }
+type Stored = { token: string; user: string; agent?: string; tenant: string; expires_at: number }
 
 const STORE = 'tt-sponsored-session'
 // renew a little early, so a call does not start with a token that ends on the way
@@ -75,8 +77,8 @@ function loadStored(tenant: string): Stored | null {
 }
 
 async function startSession(proof: SignInProof, tenant: string): Promise<Stored> {
-  const r = await post<{ token: string; user: string; expires_in: number }>('/api/session', proof)
-  const stored = { token: r.token, user: r.user, tenant, expires_at: Date.now() + r.expires_in * 1000 }
+  const r = await post<{ token: string; user: string; agent?: string; expires_in: number }>('/api/session', proof)
+  const stored = { token: r.token, user: r.user, agent: r.agent, tenant, expires_at: Date.now() + r.expires_in * 1000 }
   sessionStorage.setItem(STORE, JSON.stringify(stored))
   return stored
 }
@@ -144,6 +146,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
         call: serverCall(stored, renew),
         preview: false,
         sponsored: true,
+        trialAgent: stored.agent,
         allow: async () => {},
         allowModelHost: async host => {
           if (!hosts.includes(host)) throw new GatewayError('host_not_offered', 'This server cannot reach that host')

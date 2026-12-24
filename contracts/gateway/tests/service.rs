@@ -1105,3 +1105,37 @@ fn documents_are_kept_sealed_for_their_owner_only() {
     }
     assert!(put(json!({ "name": "one more", "source": "text", "text": "x" })).unwrap_err().contains("too_many_docs"));
 }
+
+#[test]
+fn each_trial_user_gets_an_agent_of_their_own_that_reaches_only_them() {
+    let f = fake();
+    let (a1, a2) = (hex(0x31), hex(0x32));
+    f.user.set(SPONSOR);
+    let give = |user: &str| f.call(core::user_agent, json!({ "user": user }));
+    assert!(give(ANA).unwrap_err().contains("not_sponsor"), "no sponsor is set yet");
+    f.put(maps::CONFIG, "sponsor", format!(r#"{{"did":"did:t3n:{}"}}"#, hex(SPONSOR)).as_bytes()).unwrap();
+    assert_eq!(give(ANA).unwrap()["agent"], Value::Null, "no pool yet");
+    f.put(maps::CONFIG, "agent-pool", format!(r#"{{"dids":["did:t3n:{a1}","did:t3n:{a2}"]}}"#).as_bytes()).unwrap();
+
+    let ana = give(ANA).unwrap()["agent"].as_str().unwrap().to_string();
+    assert_eq!(give(ANA).unwrap()["agent"], ana.as_str(), "the same agent every time");
+    let budi = give(BUDI).unwrap()["agent"].as_str().unwrap().to_string();
+    assert_ne!(ana, budi, "one agent, one user");
+    assert_eq!(give("c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3").unwrap()["agent"], Value::Null, "the pool is used up");
+    assert!(give("A1").unwrap_err().contains("invalid_input"));
+
+    // Ana's agent acts for Ana, as itself, and for no one else
+    let byte = |did: &str| u8::from_str_radix(&did[did.len() - 2..], 16).unwrap();
+    f.user.set(byte(&ana));
+    let set = |user: &str| f.via(policy_set, json!({ "for_user": user, "base_version": 0, "rules": rules() }));
+    assert_eq!(set(ANA).unwrap()["policy"]["version"], 1);
+    assert!(set(BUDI).unwrap_err().contains("not_sponsor"), "not for another user");
+    assert!(f.call(core::user_agent, json!({ "user": ANA })).unwrap_err().contains("not_sponsor"), "and it hands out no agents");
+    f.agent.set(true);
+    assert!(f.via(policy_get, json!({ "for_user": ANA })).unwrap_err().contains("not_sponsor"), "nor through someone's grant");
+    f.agent.set(false);
+
+    // the data is the same user's whichever key carried the call
+    f.user.set(SPONSOR);
+    assert_eq!(f.via(policy_get, json!({ "for_user": ANA })).unwrap()["policy"]["version"], 1);
+}

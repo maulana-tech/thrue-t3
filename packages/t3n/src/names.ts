@@ -27,6 +27,7 @@ export const MAPS = {
   idProofIds: 'tt-id-proof-ids',
   docs: 'tt-docs',
   docTexts: 'tt-doc-texts',
+  userAgents: 'tt-user-agents',
 } as const
 
 /** Written by the operator, read by the contract. The contract itself may not write them. */
@@ -84,7 +85,7 @@ export const CHAIN_FUNCTIONS: readonly string[] = ['link-pay', 'payout-confirm']
 /** What the operator's own server may call for a user who signed in to this app (sponsored). */
 export const SPONSORED_FUNCTIONS = USER_FUNCTIONS
 
-export type GatewayFunction = (typeof USER_FUNCTIONS)[number] | (typeof PUBLIC_FUNCTIONS)[number] | 'stats' | 'due-users'
+export type GatewayFunction = (typeof USER_FUNCTIONS)[number] | (typeof PUBLIC_FUNCTIONS)[number] | 'stats' | 'due-users' | 'user-agent'
 export type AgentFunction = (typeof AGENT_FUNCTIONS)[number]
 
 const DID = /^did:t3n:([0-9a-f]{40})$/

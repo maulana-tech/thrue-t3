@@ -1,4 +1,6 @@
-import { allowed, issueToken, privyUser, sponsorConfig, userId, walletUser } from '@/lib/server/sponsor'
+import { agentCall } from '@thrue/t3n/agent'
+import { NODE_URL } from '@/lib/config'
+import { allowed, issueToken, privyUser, type SponsorConfig, sponsorConfig, userId, walletUser } from '@/lib/server/sponsor'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,6 +26,26 @@ export async function POST(request: Request) {
     user = address && (await userId('wallet', address))
   }
   if (!user) return refuse(401, 'sign_in_failed', 'The sign-in could not be checked. Sign in again.')
-  const { token, expiresIn } = await issueToken(config.secret, user)
-  return Response.json({ token, expires_in: expiresIn, user: `did:t3n:ff${user}` }, { headers: { 'cache-control': 'no-store' } })
+  const agent = await trialAgent(config, user)
+  const { token, expiresIn } = await issueToken(config.secret, user, agent)
+  return Response.json(
+    { token, expires_in: expiresIn, user: `did:t3n:ff${user}`, ...(agent ? { agent: `did:t3n:${agent}` } : {}) },
+    { headers: { 'cache-control': 'no-store' } },
+  )
+}
+
+/**
+ * The user's own trial agent, as 40 hex: the enclave gives one from the pool the first time and the same one after.
+ * Without one, because the pool is empty or used up or T3N did not answer, the server's own agent carries the calls.
+ */
+async function trialAgent(config: SponsorConfig, user: string): Promise<string | undefined> {
+  if (!config.pool.size) return undefined
+  try {
+    const call = agentCall({ apiKey: config.apiKey, tenantDid: config.tenantDid, baseUrl: NODE_URL, timeoutMs: 20_000 })
+    const { agent } = await call<{ agent: string | null }>('user-agent', { user })
+    const hex = agent?.match(/^did:t3n:([0-9a-f]{40})$/)?.[1]
+    return hex && config.pool.has(hex) ? hex : undefined
+  } catch {
+    return undefined
+  }
 }

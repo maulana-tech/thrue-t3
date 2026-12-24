@@ -16,7 +16,7 @@ const REDACTING = new Set(['safe_llm_call', 'safe_chat'])
 const sum = (counts: { count: number }[]) => counts.reduce((n, c) => n + c.count, 0)
 
 export default function Overview() {
-  const { call, allow, preview, did, model, sponsored, signOut } = useSession()
+  const { call, allow, preview, did, model, sponsored, trialAgent, signOut } = useSession()
   const load = useCallback(async () => {
     const [audit, payments] = await Promise.all([history(call, { limit: 50 }), listPayments(call, { limit: 50 })])
     return { audit, payments }
@@ -38,8 +38,15 @@ export default function Overview() {
       {sponsored && (
         <Banner tone="info" className="flex flex-wrap items-center justify-between gap-3">
           <span>
-            You are on the trial: Thrue-T3 pays for your calls through its own agent. Sign in with your own T3N wallet to keep your data
-            under your own account. Test credits are free.
+            {trialAgent ? (
+              <>
+                You are on the trial, with a T3N agent of your own: <span className="font-mono text-xs break-all">{trialAgent}</span>.
+                Thrue-T3 funded it, and its credits pay for your calls.
+              </>
+            ) : (
+              'You are on the trial: Thrue-T3 pays for your calls through its own agent.'
+            )}{' '}
+            Sign in with your own T3N wallet to keep your data under your own account. Test credits are free.
           </span>
           <span className="flex shrink-0 gap-2">
             <Button asChild size="sm" variant="outline">
