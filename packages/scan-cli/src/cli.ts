@@ -8,7 +8,7 @@ import { type Mode, type ScanOutput, type Severity, scanLocal } from './engine.t
 import { ignoredPath, listFiles, readSources } from './files.ts'
 import { failing, type Summary, sarif, text } from './report.ts'
 
-export const VERSION = '0.2.0'
+export const VERSION = '0.2.1'
 
 /** The public Thrue-T3 gateway on the T3N testnet. THRUE_TENANT_DID points --enclave at another one. */
 export const DEFAULT_TENANT_DID = 'did:t3n:02153a2434e7972d33573f024aedfc530c76a3a3'
