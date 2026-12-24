@@ -91,3 +91,7 @@ Set these for Production and Preview (`vercel env add <name> <environment> --sen
 The sponsor agent pays for every sponsored call, and the node refuses a call when it has less than about 10,000 credits. Fund it from the tenant before it runs out. See [docs/deploy.md](docs/deploy.md) for the sponsor grant, the Cloudflare runner and the rest.
 
 Built with Rust, WebAssembly and TypeScript.
+
+## License
+
+MIT. See [LICENSE](./LICENSE).
