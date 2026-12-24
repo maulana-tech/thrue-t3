@@ -2,7 +2,7 @@
 
 Send finance text or code to an LLM without sending the sensitive parts. Thrue-T3 is a gateway that runs inside a [Terminal 3](https://www.terminal3.io) confidential enclave (Intel TDX), so the rules are enforced by the contract and not by a prompt or by client code.
 
-> **Status: prototype on testnet.** The contract runs on the T3N testnet (`thrue-gateway` 0.9.1, deployment 1379) and the app is live at **<https://thrue-seven.vercel.app>**. Do not use real customer data.
+> **Status: prototype on testnet.** The contract runs on the T3N testnet (`thrue-gateway` 0.9.8, deployment 1433) and the app is live at **<https://thrue-seven.vercel.app>**. Do not use real customer data.
 
 | Guard         | What it does                                                                                                       |
 | ------------- | ------------------------------------------------------------------------------------------------------------------ |
@@ -14,12 +14,13 @@ ai-guard uses Featherless by default. Users can also bring their own provider (e
 
 All three write to one history that holds types and counts, never your text.
 
-Around the guards, the app also has chat and quick tasks, sealed documents (PDF, Word and text, read in the browser; only the text is kept), hidden words, payments and payroll, scheduled payments, invoices and payment links, identity with wallet proofs, and agents you allow to act for you.
+Around the guards, the app also has Card Pay (company cards whose budgets, limits and merchants are checked in the enclave, paid in USDC and settled when the chain shows the transfer), chat and quick tasks, sealed documents (PDF, Word and text, read in the browser; only the text is kept), hidden words, payments and payroll, scheduled payments, invoices and payment links, identity with wallet proofs, and agents you allow to act for you.
 
 ## Limits
 
 - Detection follows fixed patterns. It is a safeguard, not a guarantee, and names are only hidden when you list them.
 - ops-guard decides and keeps a receipt. It does not move money, and receipts are not signed yet.
+- Card Pay holds and checks spends in the enclave; the company's own card account wallet sends the USDC, because T3N gives tenant contracts no signing interface.
 - As the operator, we can open stored records. Payment receipts contain names and amounts.
 
 See [docs/system-design.md](docs/system-design.md) for who can see what, and why.
