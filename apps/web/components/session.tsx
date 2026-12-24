@@ -1,5 +1,5 @@
 'use client'
-import type { AgentAccess } from '@thrue/t3n'
+import type { AgentAccess, Signer } from '@thrue/t3n'
 import { type Call, GatewayError } from '@thrue/t3n/call'
 import type { AgentFunction } from '@thrue/t3n/names'
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
@@ -18,6 +18,13 @@ export type SessionState = {
   sponsored: boolean
   /** On the trial: the T3N agent given to this person, whose own credits pay for their calls. */
   trialAgent?: string
+  /**
+   * From the trial, connect a T3N wallet without signing out: the browser wallet, or a T3N key that stays in this tab's
+   * memory. The wallet is its own account; the trial account stays as it was, and `backToTrial` returns to it.
+   */
+  connectWallet?: (how: 'browser' | { key: string }) => Promise<void>
+  /** On a wallet connected from the trial: go back to the trial account. */
+  backToTrial?: () => void
   /** Gives the gateway permission to act for this user again. */
   allow: (modelHost?: string) => Promise<void>
   /** Lets the gateway reach the user's own model provider. */
@@ -117,6 +124,47 @@ function serverCall(first: Stored, renew: () => Promise<Stored>): Call {
   }
 }
 
+/** A session the person's own T3N wallet signs: every call is theirs, and paid from their own credits. */
+async function ownSession(signer: Signer, tenant: string, setStep: (s: string | null) => void, signOut: () => void): Promise<Connection> {
+  setStep('Verifying the enclave…')
+  const { allowAgent, allowGateway, allowModelHost, connect, gateway, listAgents, revokeAgent } = await import('@thrue/t3n')
+  const s = await connect({ signer, baseUrl: `${location.origin}/api/t3n` })
+  // the version goes up when the permission changes shape (v6: only the functions that leave the enclave), so everyone gives it once more
+  const key = `tt-allowed-v6:${tenant}:${s.did}`
+  const allow = async (modelHost?: string) => {
+    await allowGateway(s, tenant, modelHost ? [modelHost] : [])
+    localStorage.setItem(key, String(Date.now()))
+  }
+  if (Date.now() - Number(localStorage.getItem(key) ?? 0) > RENEW_AFTER_MS) {
+    setStep('Giving the gateway permission…')
+    await allow()
+  }
+  return {
+    did: s.did,
+    call: gateway(s, tenant),
+    preview: false,
+    sponsored: false,
+    allow,
+    allowModelHost: host => allowModelHost(s, tenant, host),
+    signOut,
+    agents: {
+      list: () => listAgents(s, tenant),
+      allow: (did, functions, options) => allowAgent(s, tenant, did, functions, options),
+      revoke: did => revokeAgent(s, tenant, did),
+    },
+  }
+}
+
+/** What went wrong while connecting a wallet, for the person. */
+function walletError(e: unknown): string {
+  const code = (e as { code?: unknown } | null)?.code
+  return code === 4001
+    ? 'You declined the request in your wallet.'
+    : code === 'insufficient_credit'
+      ? 'This wallet has no T3N test credits yet. Claim them for free, then try again.'
+      : errorText(e)
+}
+
 /**
  * Shows the sign-in page until there is a session. A sponsored session lasts through a reload of this tab; a T3N wallet
  * session lives in the tab's memory only, so a reload asks the wallet again.
@@ -147,6 +195,22 @@ export function SessionGate({ children }: { children: ReactNode }) {
         preview: false,
         sponsored: true,
         trialAgent: stored.agent,
+        connectWallet: async how => {
+          const signer: Signer = how === 'browser' ? await browserWallet.connect() : { key: how.key }
+          const own = await ownSession(signer, stored.tenant, () => {}, signOut).catch(e => {
+            throw new Error(walletError(e))
+          })
+          // the trial's token stays in this tab, so the trial account is one click away
+          const trial = sponsoredRef.current(config, stored)
+          setModelState(loadModel(own.did))
+          setSession({
+            ...own,
+            backToTrial: () => {
+              setModelState(loadModel(stored.user))
+              setSession(trial)
+            },
+          })
+        },
         allow: async () => {},
         allowModelHost: async host => {
           if (!hosts.includes(host)) throw new GatewayError('host_not_offered', 'This server cannot reach that host')
@@ -163,6 +227,8 @@ export function SessionGate({ children }: { children: ReactNode }) {
     },
     [signOut],
   )
+  const sponsoredRef = useRef(sponsoredSession)
+  sponsoredRef.current = sponsoredSession
 
   // a reload: pick up the sponsored session this tab already has, without asking again
   const [restoring, setRestoring] = useState(true)
@@ -209,44 +275,11 @@ export function SessionGate({ children }: { children: ReactNode }) {
         }
         setStep('Waiting for your wallet…')
         // an own T3N wallet is one the person imported into their browser wallet, never one made for an e-mail address
-        const wallet = await browserWallet.connect()
-        setStep('Verifying the enclave…')
-        const { allowAgent, allowGateway, allowModelHost, connect, gateway, listAgents, revokeAgent } = await import('@thrue/t3n')
-        const s = await connect({ signer: wallet, baseUrl: `${location.origin}/api/t3n` })
-        // the version goes up when the permission changes shape (v6: only the functions that leave the enclave), so everyone gives it once more
-        const key = `tt-allowed-v6:${tenant}:${s.did}`
-        const allow = async (modelHost?: string) => {
-          await allowGateway(s, tenant, modelHost ? [modelHost] : [])
-          localStorage.setItem(key, String(Date.now()))
-        }
-        if (Date.now() - Number(localStorage.getItem(key) ?? 0) > RENEW_AFTER_MS) {
-          setStep('Giving the gateway permission…')
-          await allow()
-        }
-        setModelState(loadModel(s.did))
-        setSession({
-          did: s.did,
-          call: gateway(s, tenant),
-          preview: false,
-          sponsored: false,
-          allow,
-          allowModelHost: host => allowModelHost(s, tenant, host),
-          signOut,
-          agents: {
-            list: () => listAgents(s, tenant),
-            allow: (did, functions, options) => allowAgent(s, tenant, did, functions, options),
-            revoke: did => revokeAgent(s, tenant, did),
-          },
-        })
+        const own = await ownSession(await browserWallet.connect(), tenant, setStep, signOut)
+        setModelState(loadModel(own.did))
+        setSession(own)
       } catch (e) {
-        const code = (e as { code?: unknown } | null)?.code
-        setError(
-          code === 4001
-            ? 'You declined the request in your wallet.'
-            : code === 'insufficient_credit' && !trial
-              ? 'This wallet has no T3N test credits yet. Claim them with the link above, or try it without a T3N wallet below.'
-              : errorText(e),
-        )
+        setError(walletError(e))
       } finally {
         setStep(null)
       }

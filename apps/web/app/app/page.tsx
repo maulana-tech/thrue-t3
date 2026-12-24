@@ -4,8 +4,9 @@ import { listPayments } from '@thrue/ops-guard'
 import { history } from '@thrue/t3n/audit'
 import { MessageSquareLockIcon, RadarIcon, RefreshCwIcon, SendIcon } from 'lucide-react'
 import Link from 'next/link'
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { AuditTable } from '@/components/audit-table'
+import { ConnectWallet } from '@/components/connect-wallet'
 import { Submit, useAction, useLoad } from '@/components/form'
 import { Banner, Card, PageHeader, Stat } from '@/components/pieces'
 import { useSession } from '@/components/session'
@@ -16,7 +17,8 @@ const REDACTING = new Set(['safe_llm_call', 'safe_chat'])
 const sum = (counts: { count: number }[]) => counts.reduce((n, c) => n + c.count, 0)
 
 export default function Overview() {
-  const { call, allow, preview, did, model, sponsored, trialAgent, signOut } = useSession()
+  const { call, allow, preview, did, model, sponsored, trialAgent, backToTrial } = useSession()
+  const [connecting, setConnecting] = useState(false)
   const load = useCallback(async () => {
     const [audit, payments] = await Promise.all([history(call, { limit: 50 }), listPayments(call, { limit: 50 })])
     return { audit, payments }
@@ -46,18 +48,27 @@ export default function Overview() {
             ) : (
               'You are on the trial: Thrue-T3 pays for your calls through its own agent.'
             )}{' '}
-            Sign in with your own T3N wallet to keep your data under your own account. Test credits are free.
+            Connect your own T3N wallet to keep your data under your own account. Test credits are free.
           </span>
           <span className="flex shrink-0 gap-2">
             <Button asChild size="sm" variant="outline">
               <Link href="/docs/own-wallet">Get a T3N wallet</Link>
             </Button>
-            <Button size="sm" onClick={signOut}>
-              Switch
+            <Button size="sm" onClick={() => setConnecting(true)}>
+              Connect T3N wallet
             </Button>
           </span>
         </Banner>
       )}
+      {backToTrial && (
+        <Banner tone="ok" className="flex flex-wrap items-center justify-between gap-3">
+          <span>Your T3N wallet is connected: your calls are signed by it and paid from its own credits.</span>
+          <Button size="sm" variant="outline" onClick={backToTrial}>
+            Back to the trial account
+          </Button>
+        </Banner>
+      )}
+      <ConnectWallet open={connecting} onOpenChange={setConnecting} />
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
         <Stat
           href="/app/ask"

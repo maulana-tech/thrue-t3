@@ -55,19 +55,23 @@ export function SignIn({
         <div className="w-full max-w-md sm:mx-auto">
           <h1 className="text-4xl font-normal tracking-[-0.02em]">Sign in</h1>
           <p className="mt-2 mb-8 text-sm text-muted-foreground">
-            You sign one message with your T3N wallet. This tab then encrypts everything for the enclave before it leaves your browser.
+            {sponsored
+              ? 'Sign in with e-mail, Google or any wallet. Inside, connect your T3N wallet when you have one; until then Thrue-T3 gives you a T3N agent of your own and pays for it.'
+              : 'You sign one message with your T3N wallet. This tab then encrypts everything for the enclave before it leaves your browser.'}
           </p>
           <div className="grid gap-3">
-            <Button size="lg" onClick={onSignIn} disabled={busy}>
-              {busy ? <LoaderIcon className="animate-spin" /> : <WalletIcon />}
-              {step ?? 'Sign in with your T3N wallet'}
+            <Button size="lg" onClick={sponsored ? onTrial : onSignIn} disabled={busy}>
+              {busy ? <LoaderIcon className="animate-spin" /> : sponsored ? <LogInIcon /> : <WalletIcon />}
+              {step ?? (sponsored ? 'Sign in' : 'Sign in with your T3N wallet')}
             </Button>
-            <p className="text-sm">
-              No T3N wallet yet?{' '}
-              <Link href="/docs/own-wallet" className="text-primary underline underline-offset-4">
-                Claim free test credits, about two minutes
-              </Link>
-            </p>
+            {!sponsored && (
+              <p className="text-sm">
+                No T3N wallet yet?{' '}
+                <Link href="/docs/own-wallet" className="text-primary underline underline-offset-4">
+                  Claim free test credits, about two minutes
+                </Link>
+              </p>
+            )}
           </div>
           {error && (
             <Banner tone="bad" role="alert" className="mt-5">
@@ -84,12 +88,15 @@ export function SignIn({
           <div className="grid gap-3">
             {sponsored && (
               <div className="grid gap-1.5">
-                <Button size="lg" variant="outline" onClick={onTrial} disabled={busy}>
-                  <LogInIcon />
-                  Try it without a T3N wallet
+                <Button size="lg" variant="outline" onClick={onSignIn} disabled={busy}>
+                  <WalletIcon />
+                  Sign in with your T3N wallet only
                 </Button>
                 <p className="text-xs text-muted-foreground">
-                  With e-mail, Google or any wallet. You get a T3N agent of your own, funded by Thrue-T3.
+                  No e-mail, no Thrue-T3 account: your browser wallet signs every call.{' '}
+                  <Link href="/docs/own-wallet" className="underline underline-offset-4">
+                    Get one free
+                  </Link>
                 </p>
               </div>
             )}

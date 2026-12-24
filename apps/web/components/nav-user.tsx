@@ -1,7 +1,18 @@
 'use client'
-import { BookOpenIcon, BotIcon, CheckIcon, ChevronsUpDownIcon, CopyIcon, LogOutIcon, UserRoundIcon } from 'lucide-react'
+import {
+  ArrowLeftIcon,
+  BookOpenIcon,
+  BotIcon,
+  CheckIcon,
+  ChevronsUpDownIcon,
+  CopyIcon,
+  LogOutIcon,
+  UserRoundIcon,
+  WalletIcon,
+} from 'lucide-react'
 import Link from 'next/link'
 import { useState } from 'react'
+import { ConnectWallet } from '@/components/connect-wallet'
 import { useSession } from '@/components/session'
 import {
   DropdownMenu,
@@ -15,7 +26,8 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '@/c
 import { toast } from '@/components/ui/toast'
 
 export function NavUser() {
-  const { did, preview, signOut } = useSession()
+  const { did, preview, signOut, connectWallet, backToTrial } = useSession()
+  const [connecting, setConnecting] = useState(false)
   const { isMobile, setOpenMobile } = useSidebar()
   const [copied, setCopied] = useState(false)
   const close = () => setOpenMobile(false)
@@ -75,12 +87,25 @@ export function NavUser() {
               </Link>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
+            {connectWallet && (
+              <DropdownMenuItem onSelect={() => setConnecting(true)}>
+                <WalletIcon />
+                Connect T3N wallet
+              </DropdownMenuItem>
+            )}
+            {backToTrial && (
+              <DropdownMenuItem onSelect={backToTrial}>
+                <ArrowLeftIcon />
+                Back to the trial account
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem onSelect={signOut}>
               <LogOutIcon />
               {preview ? 'Leave the preview' : 'Sign out'}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        <ConnectWallet open={connecting} onOpenChange={setConnecting} />
       </SidebarMenuItem>
     </SidebarMenu>
   )
