@@ -28,6 +28,10 @@ export const MAPS = {
   docs: 'tt-docs',
   docTexts: 'tt-doc-texts',
   userAgents: 'tt-user-agents',
+  cards: 'tt-cards',
+  cardSpends: 'tt-card-spends',
+  cardSpendIndex: 'tt-card-spend-index',
+  cardLedger: 'tt-card-ledger',
 } as const
 
 /** Written by the operator, read by the contract. The contract itself may not write them. */
@@ -66,11 +70,27 @@ export const USER_FUNCTIONS = [
   'id-prove',
   'id-proofs',
   'id-revoke',
+  'card-get',
+  'card-program-set',
+  'card-set',
+  'card-spend',
+  'card-resolve',
+  'card-confirm',
+  'card-spends',
   'history',
 ] as const
 
 /** What a user may hand to an agent. The contract refuses the rest on a delegated call. */
-export const AGENT_FUNCTIONS = ['safe-llm-call', 'safe-chat', 'scan', 'guard-action', 'run-due'] as const
+export const AGENT_FUNCTIONS = [
+  'safe-llm-call',
+  'safe-chat',
+  'scan',
+  'guard-action',
+  'run-due',
+  'card-spend',
+  'card-get',
+  'card-spends',
+] as const
 
 /** The functions that call a model, and so need the model's host in their grant. */
 export const MODEL_FUNCTIONS: readonly string[] = ['safe-llm-call', 'safe-chat']
@@ -80,7 +100,7 @@ export const PUBLIC_FUNCTIONS = ['link-get', 'link-pay', 'id-verify'] as const
 
 /** The chain the gateway reads transfers from, and the functions that read it. */
 export const CHAIN_HOST = 'sepolia.base.org'
-export const CHAIN_FUNCTIONS: readonly string[] = ['link-pay', 'payout-confirm']
+export const CHAIN_FUNCTIONS: readonly string[] = ['link-pay', 'payout-confirm', 'card-confirm']
 
 /** What the operator's own server may call for a user who signed in to this app (sponsored). */
 export const SPONSORED_FUNCTIONS = USER_FUNCTIONS

@@ -7,6 +7,7 @@ import {
   CalendarClockIcon,
   CheckIcon,
   CopyIcon,
+  CreditCardIcon,
   type LucideIcon,
   MessageSquareLockIcon,
   MessagesSquareIcon,
@@ -34,10 +35,14 @@ const CAN: Record<AgentFunction, { title: string; body: string; icon: LucideIcon
   scan: { title: 'Scan code', body: 'Secrets and risky patterns, by line.', icon: RadarIcon },
   'safe-chat': { title: 'Chat with a model', body: 'Redacted turn by turn, with your saved words hidden.', icon: MessagesSquareIcon },
   'safe-llm-call': { title: 'Ask a model', body: 'One redacted task.', icon: MessageSquareLockIcon },
+  'card-spend': { title: 'Spend on its card', body: 'Only the card that names it, within the card’s rules.', icon: CreditCardIcon },
+  'card-get': { title: 'See its card', body: 'What is left and the rules. No other card.', icon: CreditCardIcon },
+  'card-spends': { title: 'See its card’s spends', body: 'Its own card only.', icon: CreditCardIcon },
 }
-const ORDER: AgentFunction[] = ['guard-action', 'run-due', 'scan', 'safe-chat', 'safe-llm-call']
+const ORDER: AgentFunction[] = ['guard-action', 'run-due', 'card-spend', 'card-get', 'card-spends', 'scan', 'safe-chat', 'safe-llm-call']
 const PRESETS: { title: string; body: string; functions: AgentFunction[] }[] = [
   { title: 'Payments bot', body: 'Requests and scheduled runs', functions: ['guard-action', 'run-due'] },
+  { title: 'Card agent', body: 'Spends on the card you give it', functions: ['card-spend', 'card-get', 'card-spends'] },
   { title: 'Code scanner', body: 'For CI or a review bot', functions: ['scan'] },
   { title: 'Assistant', body: 'Chats and tasks with a model', functions: ['safe-chat', 'safe-llm-call'] },
 ]

@@ -2,6 +2,7 @@
 import {
   BotIcon,
   CalendarClockIcon,
+  CreditCardIcon,
   EyeOffIcon,
   FingerprintIcon,
   FolderLockIcon,
@@ -53,6 +54,7 @@ const GROUPS: { label: string; items: Item[] }[] = [
     items: [
       { title: 'Payments', href: '/app/payments', icon: SendIcon, hint: 'Check a payment and approve the held ones' },
       { title: 'Payroll', href: '/app/payroll', icon: UsersIcon, hint: 'Pay your team in one run' },
+      { title: 'Cards', href: '/app/cards', icon: CreditCardIcon, hint: 'Company cards with budgets and limits' },
       { title: 'Scheduled', href: '/app/schedules', icon: CalendarClockIcon, hint: 'Payments that repeat' },
     ],
   },

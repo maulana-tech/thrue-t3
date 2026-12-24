@@ -33,6 +33,18 @@ Every function of `thrue-gateway` 0.9.1. Each takes JSON and returns JSON, or a 
 | `schedule-delete` | owner | remove one                           |                                                        |
 | `run-due`         | agent | decide every due run, oldest first   |                                                        |
 
+## Cards
+
+| Function           | Who   | Does                                                   | Limits                        |
+| ------------------ | ----- | ------------------------------------------------------ | ----------------------------- |
+| `card-get`         | agent | the card account and every card; an agent sees its own |                               |
+| `card-program-set` | owner | name the card account                                  | only while it holds nothing   |
+| `card-set`         | owner | create or change a card, freeze or close it            | 50 cards, 50 merchants each   |
+| `card-spend`       | agent | ask to spend on a card                                 | `request_id` 8 to 64          |
+| `card-resolve`     | owner | approve, decline or void a spend, or write its notes   |                               |
+| `card-confirm`     | owner | record a deposit, withdrawal or settlement             | USDC on Base Sepolia          |
+| `card-spends`      | agent | spends, newest first, and the card account's movements | paged; an agent sees its card |
+
 ## Getting paid
 
 | Function        | Who    | Does                                 | Limits                                         |

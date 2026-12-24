@@ -35,16 +35,16 @@ test('names match the contract', () => {
   assert.deepEqual(exported.sort(), [...USER_FUNCTIONS, ...PUBLIC_FUNCTIONS, 'stats', 'due-users', 'user-agent'].sort())
 })
 
-test('only model calls reach the model host, and only payouts the chain', () => {
+test('only model calls reach the model host, and only payouts and card confirmations the chain', () => {
   const grants = selfGrants(USER, TENANT)
   // T3N refuses a permission of more than 20 rows, profile and agent rows included
-  assert.deepEqual(grants.map(g => g.function).sort(), ['payout-confirm', 'safe-chat', 'safe-llm-call'])
+  assert.deepEqual(grants.map(g => g.function).sort(), ['card-confirm', 'payout-confirm', 'safe-chat', 'safe-llm-call'])
   for (const g of grants)
     assert.deepEqual(
       g.allowed_hosts,
       ['safe-llm-call', 'safe-chat'].includes(g.function)
         ? ['api.featherless.ai']
-        : g.function === 'payout-confirm'
+        : ['payout-confirm', 'card-confirm'].includes(g.function)
           ? ['sepolia.base.org']
           : undefined,
     )
@@ -235,7 +235,7 @@ test('a refused agent key gets a code of its own', () => {
   assert.equal(toGatewayError(Object.assign(err(403), { reason: 'rate_limited' })).code, 'rate_limited')
 })
 
-test('the sponsor reads the chain only for link payments and payouts', () => {
+test('the sponsor reads the chain only for link payments, payouts and card confirmations', () => {
   const grants = sponsorGrants(USER, TENANT)
   assert.deepEqual(
     grants.map(g => [g.function, g.allowed_hosts]),
@@ -246,6 +246,7 @@ test('the sponsor reads the chain only for link payments and payouts', () => {
       ['link-pay', ['sepolia.base.org']],
       ['id-verify', undefined],
       ['payout-confirm', ['sepolia.base.org']],
+      ['card-confirm', ['sepolia.base.org']],
     ],
   )
 })

@@ -15,6 +15,13 @@ const ACTION: Record<AuditEntry['action'], string> = {
   id_proof: 'Identity proof made',
   schedule_set: 'Schedule saved',
   schedule_delete: 'Schedule deleted',
+  card_program: 'Card account set',
+  card_set: 'Card saved',
+  card_spend: 'Card spend',
+  card_resolve: 'Card spend decision',
+  card_settle: 'Card spend paid',
+  card_deposit: 'Card account deposit',
+  card_withdrawal: 'Card account withdrawal',
 }
 // a payment decision says what it was for, from contract 0.9.4 on
 const PURPOSE: Record<string, string> = { payroll: 'Payroll run', invoice: 'Invoice payment', agent: 'Agent payment' }
@@ -36,6 +43,13 @@ const TONE: Record<string, 'ok' | 'warn' | 'neutral'> = {
   created: 'ok',
   updated: 'ok',
   deleted: 'neutral',
+  authorized: 'ok',
+  pending_approval: 'warn',
+  settled: 'ok',
+  declined: 'neutral',
+  voided: 'neutral',
+  counted: 'ok',
+  closed: 'neutral',
 }
 
 export function Counts({ counts }: { counts: Count[] }) {
