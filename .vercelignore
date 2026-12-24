@@ -7,7 +7,6 @@ my-t3n-app
 .claude
 # not needed to build the web app
 contracts/gateway/target
-thia-term-main
 agent-vault-starter
 node_modules
 **/node_modules
