@@ -38,14 +38,18 @@ export default function Landing() {
 
       <main>
         <section data-tone="dark" className="relative h-svh min-h-[600px] overflow-hidden bg-cobalt">
-          <div className="absolute top-[6vh] left-1/2 aspect-square w-[min(56vh,38vw)] -translate-x-1/2 max-md:top-[13vh] max-md:w-[82vw]">
+          <div className="absolute top-[6vh] left-1/2 aspect-square w-[min(56vh,38vw)] -translate-x-1/2 max-md:top-[10vh] max-md:w-[60vw]">
             <NetworkCircle className="size-full" />
           </div>
           <div className="absolute inset-x-4 bottom-[8vh] md:inset-x-6">
             <MonoLabel className="mb-5 text-white/80">Live on the T3N testnet</MonoLabel>
-            <h1 data-split className={`max-w-[46rem] ${H1}`}>
-              Send finance text or code to an LLM. Keep the sensitive parts.
+            <h1 data-split className={`max-w-[62rem] ${H1}`}>
+              Put AI to work on your finances. Keep the account numbers to yourself.
             </h1>
+            <p data-fade className="mt-5 max-w-[40rem] text-[clamp(0.95rem,1.05vw,1.25rem)] leading-[1.4] text-white/85">
+              Thrue-T3 runs inside a Terminal 3 enclave. It hides accounts, amounts and keys before a model reads your text, checks every
+              payment and card spend against your rules, and scans your code for leaks.
+            </p>
             <div className="mt-7 flex flex-wrap items-end justify-between gap-4">
               <div className="flex flex-wrap gap-3">
                 <ArrowLink href="/app">Open the app</ArrowLink>
