@@ -1,12 +1,6 @@
 {
   "failOn": "critical",
-  "ignorePaths": [
-    "**/tests/**",
-    "**/test/**",
-    "contracts/gateway/src/bip39-english.txt",
-    "docs/**",
-    "contracts/gateway/deployment.*.json"
-  ],
+  "ignorePaths": ["**/tests/**", "**/test/**", "contracts/gateway/src/bip39-english.txt", "docs/**", "contracts/gateway/deployment.*.json"],
   "ignore": [
     "456c73399d8ad30a",
     "5bc003e5f30cb5ff",
