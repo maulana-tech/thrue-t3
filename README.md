@@ -5,7 +5,7 @@
 <h1 align="center">Thrue-T3</h1>
 
 <p align="center">
-  <b>Put AI to work on your finances. Keep the account numbers to yourself.</b><br>
+  <b>Your data stays private. Even from the AI.</b><br>
   A gateway inside a Terminal 3 enclave that hides what a model should not see, checks what an agent may pay, and scans code for leaks.
 </p>
 
