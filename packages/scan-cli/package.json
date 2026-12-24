@@ -1,11 +1,10 @@
 {
   "name": "thrue-scan",
-  "version": "0.2.0",
-  "private": true,
+  "version": "0.2.1",
   "description": "Find leaked secrets, personal data and risky payment code. Runs the Thrue-T3 sec-guard rules locally, or in the T3N enclave.",
   "type": "module",
   "bin": {
-    "thrue-scan": "./dist/thrue-scan.js"
+    "thrue-scan": "dist/thrue-scan.js"
   },
   "exports": {
     ".": "./src/index.ts"
@@ -14,7 +13,8 @@
     "dist",
     "engine/thrue_scan_engine.wasm",
     "action.yml",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "engines": {
     "node": ">=24"
@@ -37,5 +37,5 @@
     "url": "git+https://github.com/maulana-tech/thrue-t3.git",
     "directory": "packages/scan-cli"
   },
-  "license": "UNLICENSED"
+  "license": "MIT"
 }
