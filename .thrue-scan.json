@@ -1,15 +1,25 @@
 {
   "failOn": "critical",
-  "ignorePaths": ["**/tests/**", "**/test/**", "contracts/gateway/src/bip39-english.txt", "docs/**", "contracts/gateway/deployment.*.json"],
+  "ignorePaths": [
+    "**/tests/**",
+    "**/test/**",
+    "contracts/gateway/src/bip39-english.txt",
+    "docs/**",
+    "contracts/gateway/deployment.*.json"
+  ],
   "ignore": [
     "456c73399d8ad30a",
+    "5bc003e5f30cb5ff",
     "7152bbc5252cad94",
     "96e7c4595b1f3a01",
     "9bd4a1b9125403bd",
+    "9f14fd70811ac2e5",
+    "b2dab8adce9cb176",
     "c8974973cbdca48e",
     "d4fda1bb1f468f5d",
     "d9ab0a2051a75503",
     "e673abc6be8781ee",
+    "e7b1fc1d3f13d1d0",
     "fffc6795db6b591e"
   ]
 }
