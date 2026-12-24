@@ -101,7 +101,7 @@ sequenceDiagram
     Note over Enclave: ai-guard replaces the IBAN and the amount with placeholders
     Enclave->>Model: text with placeholders
     Model-->>Enclave: reply that uses the placeholders
-    Note over Enclave: values put back; the history records "IBAN 1, AMOUNT 1"
+    Note over Enclave: values put back, and the history records only IBAN 1 and AMOUNT 1
     Enclave-->>You: the reply, with the real values, to you alone
 ```
 
