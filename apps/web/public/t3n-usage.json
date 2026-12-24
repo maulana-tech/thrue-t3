@@ -1,44 +1,56 @@
 {
-  "generated_at": "2026-12-23T11:48:09.591Z",
-  "calls": 160,
-  "users": 27,
+  "generated_at": "2026-12-24T12:24:07.491Z",
+  "calls": 270,
+  "users": 57,
   "by_action": {
-    "scan": 44,
-    "guard_action": 63,
-    "safe_llm_call": 10,
-    "resolve_action": 10,
-    "schedule_set": 13,
-    "schedule_delete": 10,
-    "safe_chat": 6,
+    "scan": 56,
+    "guard_action": 87,
+    "safe_llm_call": 13,
+    "resolve_action": 12,
+    "schedule_set": 27,
+    "schedule_delete": 11,
+    "safe_chat": 30,
     "link_payment": 1,
-    "id_proof": 3
+    "id_proof": 5,
+    "card_program": 8,
+    "card_deposit": 5,
+    "card_set": 10,
+    "card_spend": 5
   },
   "by_outcome": {
-    "ok": 55,
-    "denied": 25,
-    "allowed": 28,
-    "approval_required": 10,
-    "approved": 10,
-    "created": 13,
-    "deleted": 10,
+    "ok": 92,
+    "denied": 31,
+    "allowed": 42,
+    "approval_required": 14,
+    "approved": 11,
+    "created": 31,
+    "deleted": 11,
     "egress_not_granted": 1,
-    "provider_unreachable": 4,
-    "outside_terms": 1,
-    "issued": 3
+    "provider_unreachable": 6,
+    "outside_terms": 6,
+    "issued": 5,
+    "rejected": 1,
+    "updated": 14,
+    "declined": 5
   },
   "redactions": {
-    "IBAN": 10,
-    "AMOUNT": 11,
-    "EMAIL": 11,
-    "CUSTOM": 5
+    "IBAN": 31,
+    "AMOUNT": 26,
+    "EMAIL": 41,
+    "CUSTOM": 6,
+    "PHONE": 6
   },
   "findings": {
-    "API_KEY": 34,
+    "API_KEY": 44,
     "SECRET": 15,
     "HIGH_ENTROPY": 12,
     "IBAN": 1,
     "HARDCODED_RECIPIENT": 2,
-    "TX_ORIGIN_AUTH": 2
+    "TX_ORIGIN_AUTH": 2,
+    "PRIVATE_KEY": 2,
+    "UNBOUNDED_APPROVAL": 2,
+    "CUSTOM": 1,
+    "CARD": 4
   },
   "by_day": [
     {
@@ -48,8 +60,13 @@
     },
     {
       "day": "2026-12-23",
-      "calls": 3,
-      "users": 3
+      "calls": 50,
+      "users": 15
+    },
+    {
+      "day": "2026-12-24",
+      "calls": 63,
+      "users": 22
     }
   ]
 }
