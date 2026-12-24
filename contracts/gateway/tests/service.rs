@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{json, Value};
 use thrue_gateway::core::{self, maps, Host};
-use thrue_gateway::{ai_guard, audit, docs, id, ops_guard, pay, sec_guard};
+use thrue_gateway::{ai_guard, audit, cards, docs, id, ops_guard, pay, sec_guard};
 
 type Call = fn(&Fake, Option<&[u8]>) -> Result<Vec<u8>, String>;
 type Post = Box<dyn Fn(&Value) -> Result<(u16, Vec<u8>), String>>;
@@ -1138,4 +1138,187 @@ fn each_trial_user_gets_an_agent_of_their_own_that_reaches_only_them() {
     // the data is the same user's whichever key carried the call
     f.user.set(SPONSOR);
     assert_eq!(f.via(policy_get, json!({ "for_user": ANA })).unwrap()["policy"]["version"], 1);
+}
+
+const TREASURY: &str = "0x2222222222222222222222222222222222222222";
+const BOSS: &str = "0x3333333333333333333333333333333333333333";
+const TX2: &str = "0x00000000000000000000000000000000000000000000000000000000000000b2";
+const TX3: &str = "0x00000000000000000000000000000000000000000000000000000000000000b3";
+const TX4: &str = "0x00000000000000000000000000000000000000000000000000000000000000b4";
+
+/// The chain, answering every transaction with one USDC transfer: `tx` hash -> (from, to, amount in token units).
+fn chain_of(txs: Vec<(&'static str, &'static str, &'static str, u128)>) -> Post {
+    let word = |a: &str| format!("0x{:0>64}", &a[2..]);
+    Box::new(move |b| {
+        let result = match b["method"].as_str().unwrap() {
+            "eth_getTransactionReceipt" => {
+                let hash = b["params"][0].as_str().unwrap();
+                match txs.iter().find(|t| t.0 == hash) {
+                    None => Value::Null,
+                    Some((_, from, to, amount)) => {
+                        let mut r: Value = serde_json::from_str(include_str!("fixtures/usdc-receipt.json")).unwrap();
+                        r["logs"][1]["topics"][1] = json!(word(from));
+                        r["logs"][1]["topics"][2] = json!(word(to));
+                        r["logs"][1]["data"] = json!(format!("0x{amount:064x}"));
+                        r
+                    }
+                }
+            }
+            "eth_getBlockByNumber" => json!({ "timestamp": format!("0x{BLOCK_TIME:x}") }),
+            m => panic!("unexpected {m}"),
+        };
+        Ok((200, json!({ "jsonrpc": "2.0", "id": 1, "result": result }).to_string().into_bytes()))
+    })
+}
+
+#[test]
+fn a_card_spends_within_its_rules_and_is_paid_only_when_the_chain_shows_it() {
+    let mut f = fake();
+    f.post = chain_of(vec![
+        (TX, PAYER, TREASURY, 1_000_000_000), // 1000 USDC in
+        (TX2, TREASURY, SHOP, 120_000_000),   // 120 USDC to the shop
+        (TX3, TREASURY, BOSS, 100_000_000),   // 100 USDC back out
+        (TX4, PAYER, SHOP, 30_000_000),       // someone else pays the shop
+    ]);
+    f.now.set(BLOCK_TIME - 600);
+    let card = |v: Value| f.call(cards::card_set, v);
+    assert!(card(json!({ "name": "Ads", "budget_minor": 1 })).unwrap_err().contains("no_card_account"));
+    assert!(f.call(cards::card_program_set, json!({ "treasury": "0x12" })).unwrap_err().contains("invalid_input"));
+    f.call(cards::card_program_set, json!({ "treasury": TREASURY })).unwrap();
+    assert!(card(json!({ "name": "Ads", "budget_minor": 50_000 })).unwrap_err().contains("over_unallocated"), "only money that is there");
+
+    // money in, as the chain shows it, once
+    let confirm = |v: Value| f.call(cards::card_confirm, v);
+    assert_eq!(confirm(json!({ "kind": "deposit", "tx": TX2 })).unwrap()["code"], "no_transfer_to_recipient");
+    let dep = confirm(json!({ "kind": "deposit", "tx": TX })).unwrap();
+    assert_eq!(dep["movement"]["status"], "counted", "{dep}");
+    assert_eq!(dep["program"]["balance_minor"], 100_000);
+    assert!(confirm(json!({ "kind": "deposit", "tx": TX })).unwrap_err().contains("tx_already_used"));
+
+    let shop = json!([{ "address": SHOP.to_uppercase().replace("0X", "0x"), "name": "Ad network" }]);
+    let ads = card(json!({ "name": "Ads", "holder": "Rina", "budget_minor": 60_000, "merchants": shop, "categories": ["ads"],
+        "limits": { "per_spend_max": 20_000, "daily_max": 30_000, "approve_above": 15_000 } }))
+    .unwrap();
+    let id = ads["card"]["id"].as_str().unwrap().to_string();
+    assert_eq!(ads["program"]["unallocated_minor"], 40_000);
+    assert!(card(json!({ "name": "Big", "budget_minor": 50_000 })).unwrap_err().contains("over_unallocated"));
+
+    let spend = |rid: &str, to: &str, amount: u64, cat: &str| {
+        f.call(cards::card_spend, json!({ "request_id": rid, "card": id, "merchant": to, "amount_minor": amount, "category": cat })).unwrap()["spend"].clone()
+    };
+    assert_eq!(spend("spend-0001", BOSS, 100, "ads")["reason"], "merchant_not_allowed");
+    assert_eq!(spend("spend-0002", SHOP, 100, "travel")["reason"], "category_not_allowed");
+    assert_eq!(spend("spend-0003", SHOP, 25_000, "ads")["reason"], "over_per_spend");
+    let held = spend("spend-0004", SHOP, 11_000, "ads");
+    assert_eq!((held["status"].as_str(), held["merchant_name"].as_str()), (Some("authorized"), Some("Ad network")));
+    let big = spend("spend-0005", SHOP, 16_000, "ads");
+    assert_eq!(big["status"], "pending_approval");
+    assert_eq!(spend("spend-0006", SHOP, 5_000, "ads")["reason"], "over_daily", "11000 + 16000 held today");
+    assert_eq!(spend("spend-0004", SHOP, 11_000, "ads")["status"], "authorized", "the same request again");
+
+    // the owner declines the big one, which frees the day's limit
+    let resolve = |sp: &str, action: &str| f.call(cards::card_resolve, json!({ "spend": sp, "action": action }));
+    assert_eq!(resolve("spend-0005", "decline").unwrap()["spend"]["status"], "declined");
+    assert!(resolve("spend-0005", "approve").unwrap_err().contains("not_open"));
+
+    // paid only by the card account, for the exact amount
+    let settle = |tx: &str| confirm(json!({ "kind": "settle", "spend": "spend-0004", "tx": tx })).unwrap();
+    assert_eq!(settle(TX4)["code"], "not_from_card_account");
+    assert_eq!(settle(TX2)["code"], "wrong_amount", "120 USDC paid for a 110 USDC spend is not it");
+    f.call(cards::card_resolve, json!({ "spend": "spend-0004", "action": "void" })).unwrap();
+    let exact = spend("spend-0007", SHOP, 12_000, "ads");
+    assert_eq!(exact["status"], "authorized");
+    let paid = confirm(json!({ "kind": "settle", "spend": "spend-0007", "tx": TX2 })).unwrap();
+    assert_eq!(paid["spend"]["status"], "settled", "{paid}");
+    assert_eq!(paid["spend"]["settlement"]["from"], TREASURY);
+    assert_eq!(paid["program"]["balance_minor"], 88_000);
+    assert!(confirm(json!({ "kind": "settle", "spend": "spend-0007", "tx": TX2 })).unwrap_err().contains("tx_already_used"));
+
+    // the expense gets its notes
+    let noted = f.call(cards::card_resolve, json!({ "spend": "spend-0007", "action": "note", "memo": "Launch campaign", "receipt_doc": "doc-1" })).unwrap();
+    assert_eq!(noted["spend"]["memo"], "Launch campaign");
+
+    // money out, from the card account only
+    assert!(confirm(json!({ "kind": "withdrawal", "tx": TX3 })).unwrap_err().contains("invalid_input"), "needs where it went");
+    let out = confirm(json!({ "kind": "withdrawal", "tx": TX3, "to": BOSS })).unwrap();
+    assert_eq!(out["program"]["balance_minor"], 78_000, "{out}");
+    assert_eq!(out["program"]["unallocated_minor"], 30_000);
+
+    // a card's budget cannot go below what it used, and closing gives the rest back
+    assert!(card(json!({ "id": id, "name": "Ads", "budget_minor": 5_000 })).unwrap_err().contains("below_used"));
+    let closed = card(json!({ "id": id, "name": "Ads", "budget_minor": 60_000, "status": "closed" })).unwrap();
+    assert_eq!(closed["card"]["budget_minor"], 12_000);
+    assert_eq!(closed["program"]["unallocated_minor"], 100_000 - 10_000 - 12_000);
+    assert!(card(json!({ "id": id, "name": "Ads", "budget_minor": 1 })).unwrap_err().contains("card_closed"));
+
+    let list = f.call(cards::card_spends, json!({})).unwrap();
+    assert_eq!(list["spends"].as_array().unwrap().len(), 7);
+    assert_eq!(list["spends"][0]["id"], "spend-0007", "newest first");
+    assert_eq!(list["movements"].as_array().unwrap().len(), 2);
+    let history = f.call(audit::history, json!({ "limit": 50 })).unwrap();
+    let actions: Vec<&str> = history["entries"].as_array().unwrap().iter().map(|e| e["action"].as_str().unwrap()).collect();
+    for a in ["card_program", "card_deposit", "card_set", "card_spend", "card_resolve", "card_settle", "card_withdrawal"] {
+        assert!(actions.contains(&a), "{a} is in the history");
+    }
+}
+
+#[test]
+fn an_agent_spends_only_on_its_own_card_and_cannot_pay_or_change_it() {
+    let mut f = fake();
+    f.post = chain_of(vec![(TX, PAYER, TREASURY, 500_000_000)]);
+    f.now.set(BLOCK_TIME - 600);
+    f.call(cards::card_program_set, json!({ "treasury": TREASURY })).unwrap();
+    f.call(cards::card_confirm, json!({ "kind": "deposit", "tx": TX })).unwrap();
+    let agent = format!("did:t3n:{}", "aa".repeat(20));
+    let bot = f.call(cards::card_set, json!({ "name": "Bot", "agent": agent, "budget_minor": 10_000, "limits": { "approve_above": 5_000 } })).unwrap();
+    let other = f.call(cards::card_set, json!({ "name": "Team", "budget_minor": 10_000 })).unwrap();
+    let (bot, other) = (bot["card"]["id"].as_str().unwrap().to_string(), other["card"]["id"].as_str().unwrap().to_string());
+
+    f.agent.set(true);
+    let seen = f.call(cards::card_get, json!({})).unwrap();
+    assert_eq!(seen["cards"].as_array().unwrap().len(), 1, "only its own card");
+    assert!(seen.get("program").is_none());
+    let ask =
+        |card: &str, rid: &str, amount: u64| f.call(cards::card_spend, json!({ "request_id": rid, "card": card, "merchant": SHOP, "amount_minor": amount }));
+    assert!(ask(&other, "agent-0001", 100).unwrap_err().contains("not_your_card"));
+    assert_eq!(ask(&bot, "agent-0002", 4_000).unwrap()["spend"]["status"], "authorized");
+    let waits = ask(&bot, "agent-0003", 6_000).unwrap();
+    assert_eq!(waits["spend"]["status"], "pending_approval");
+    assert_eq!(waits["spend"]["agent"], agent);
+    assert_eq!(ask(&bot, "agent-0004", 1_000).unwrap()["spend"]["reason"], "over_budget");
+    assert!(f.call(cards::card_resolve, json!({ "spend": "agent-0003", "action": "approve" })).unwrap_err().contains("owner_only"));
+    assert!(f.call(cards::card_confirm, json!({ "kind": "settle", "spend": "agent-0002", "tx": TX })).unwrap_err().contains("owner_only"));
+    assert!(f.call(cards::card_set, json!({ "id": bot, "name": "Bot", "budget_minor": 99_000 })).unwrap_err().contains("owner_only"));
+    let mine = f.call(cards::card_spends, json!({})).unwrap();
+    assert_eq!(mine["spends"].as_array().unwrap().len(), 3);
+    assert_eq!(mine["movements"].as_array().unwrap().len(), 0);
+
+    f.agent.set(false);
+    // a frozen card declines, and the owner sees it
+    f.call(cards::card_set, json!({ "id": bot, "name": "Bot", "agent": agent, "budget_minor": 10_000, "status": "frozen" })).unwrap();
+    f.agent.set(true);
+    assert_eq!(ask(&bot, "agent-0005", 100).unwrap()["spend"]["reason"], "card_frozen");
+    f.agent.set(false);
+    assert_eq!(f.call(cards::card_spends, json!({ "status": "declined" })).unwrap()["spends"].as_array().unwrap().len(), 2);
+    // a card with held spends cannot close
+    assert!(f.call(cards::card_set, json!({ "id": bot, "name": "Bot", "budget_minor": 10_000, "status": "closed" })).unwrap_err().contains("card_in_use"));
+    // nor can the card account move while it holds money
+    assert!(f.call(cards::card_program_set, json!({ "treasury": BOSS })).unwrap_err().contains("account_in_use"));
+}
+
+#[test]
+fn a_sanctioned_merchant_is_declined_and_a_deposit_from_the_card_account_does_not_count() {
+    let mut f = fake();
+    f.put(maps::SANCTIONS, "current", format!(r#"{{"version":"ofac-2","addresses":["{SHOP}"]}}"#).as_bytes()).unwrap();
+    f.post = chain_of(vec![(TX, PAYER, TREASURY, 100_000_000), (TX2, TREASURY, TREASURY, 50_000_000)]);
+    f.now.set(BLOCK_TIME - 600);
+    f.call(cards::card_program_set, json!({ "treasury": TREASURY })).unwrap();
+    let own = f.call(cards::card_confirm, json!({ "kind": "deposit", "tx": TX2 })).unwrap();
+    assert_eq!((own["movement"]["status"].as_str(), own["movement"]["reason"].as_str()), (Some("outside_terms"), Some("from_card_account")));
+    assert_eq!(own["program"]["balance_minor"], 0);
+    f.call(cards::card_confirm, json!({ "kind": "deposit", "tx": TX })).unwrap();
+    let id = f.call(cards::card_set, json!({ "name": "Any", "budget_minor": 5_000 })).unwrap()["card"]["id"].as_str().unwrap().to_string();
+    let sp = f.call(cards::card_spend, json!({ "request_id": "sanction-01", "card": id, "merchant": SHOP, "amount_minor": 100 })).unwrap();
+    assert_eq!(sp["spend"]["reason"], "sanctioned_merchant");
+    assert_eq!(sp["spend"]["screening_version"], "ofac-2");
 }

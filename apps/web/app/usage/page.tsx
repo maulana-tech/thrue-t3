@@ -34,6 +34,10 @@ const ACTIONS: Record<string, string> = {
   id_proof: 'Identity proofs',
   schedule_set: 'Schedules saved',
   schedule_delete: 'Schedules deleted',
+  card_spend: 'Card spends',
+  card_settle: 'Card spends paid',
+  card_deposit: 'Card account deposits',
+  card_set: 'Cards saved',
 }
 
 export default async function UsagePage() {

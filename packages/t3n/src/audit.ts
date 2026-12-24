@@ -15,6 +15,13 @@ export type AuditEntry = {
     | 'id_proof'
     | 'schedule_set'
     | 'schedule_delete'
+    | 'card_program'
+    | 'card_set'
+    | 'card_spend'
+    | 'card_resolve'
+    | 'card_settle'
+    | 'card_deposit'
+    | 'card_withdrawal'
   at: number
   outcome: string
   agent?: string

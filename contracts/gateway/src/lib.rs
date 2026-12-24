@@ -3,6 +3,7 @@
 
 pub mod ai_guard;
 pub mod audit;
+pub mod cards;
 pub mod core;
 pub mod detect;
 pub mod docs;
@@ -14,7 +15,7 @@ pub mod sec_guard;
 #[cfg(all(target_arch = "wasm32", feature = "component"))]
 mod guest {
     use crate::core::Host;
-    use crate::{ai_guard, audit, core, docs, id, ops_guard, pay, sec_guard};
+    use crate::{ai_guard, audit, cards, core, docs, id, ops_guard, pay, sec_guard};
 
     wit_bindgen::generate!({
         world: "thrue-gateway",
@@ -187,6 +188,27 @@ mod guest {
         }
         fn due_users(req: GenericInput) -> Result<Vec<u8>, String> {
             ops_guard::schedule::due_users(&Node, req.input.as_deref())
+        }
+        fn card_get(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| cards::card_get(h, i))
+        }
+        fn card_program_set(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| cards::card_program_set(h, i))
+        }
+        fn card_set(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| cards::card_set(h, i))
+        }
+        fn card_spend(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| cards::card_spend(h, i))
+        }
+        fn card_resolve(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| cards::card_resolve(h, i))
+        }
+        fn card_confirm(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| cards::card_confirm(h, i))
+        }
+        fn card_spends(req: GenericInput) -> Result<Vec<u8>, String> {
+            core::with_user(&Node, req.input.as_deref(), |h, i| cards::card_spends(h, i))
         }
         fn history(req: GenericInput) -> Result<Vec<u8>, String> {
             core::with_user(&Node, req.input.as_deref(), |h, i| audit::history(h, i))

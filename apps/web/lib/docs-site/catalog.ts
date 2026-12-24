@@ -52,6 +52,7 @@ export const DOCS: DocGroup[] = [
         summary: 'Check a payment or a pay run, approve what waits, and record the transfer.',
       },
       { slug: 'schedules', title: 'Scheduled payments', summary: 'Payments that repeat, checked against your rules every time they run.' },
+      { slug: 'cards', title: 'Cards', summary: 'Company cards with budgets and limits, paid from a card account and settled on chain.' },
     ],
   },
   {

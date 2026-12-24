@@ -129,8 +129,8 @@ async function ownSession(signer: Signer, tenant: string, setStep: (s: string | 
   setStep('Verifying the enclave…')
   const { allowAgent, allowGateway, allowModelHost, connect, gateway, listAgents, revokeAgent } = await import('@thrue/t3n')
   const s = await connect({ signer, baseUrl: `${location.origin}/api/t3n` })
-  // the version goes up when the permission changes shape (v6: only the functions that leave the enclave), so everyone gives it once more
-  const key = `tt-allowed-v6:${tenant}:${s.did}`
+  // the version goes up when the permission changes shape (v7: card confirmations read the chain too), so everyone gives it once more
+  const key = `tt-allowed-v7:${tenant}:${s.did}`
   const allow = async (modelHost?: string) => {
     await allowGateway(s, tenant, modelHost ? [modelHost] : [])
     localStorage.setItem(key, String(Date.now()))

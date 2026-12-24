@@ -78,10 +78,10 @@ export function agentGrants(
 
 /**
  * The operator's own server (the sponsor agent): models for its users' calls, the public link functions, and payout
- * confirmations, which read the chain. `hosts` are extra model hosts.
+ * and card confirmations, which read the chain. `hosts` are extra model hosts.
  */
 export const sponsorGrants = (agentDid: string, tenantDid: string, { days = 89, hosts }: RowOptions = {}) =>
-  rows(agentDid, tenantDid, [...MODEL_FUNCTIONS, ...PUBLIC_FUNCTIONS, 'payout-confirm'], { days, hosts })
+  rows(agentDid, tenantDid, [...MODEL_FUNCTIONS, ...PUBLIC_FUNCTIONS, 'payout-confirm', 'card-confirm'], { days, hosts })
 
 /** `hosts` are the user's own model providers. T3N replaces a function's row, so hosts left out here are no longer allowed. */
 export async function allowGateway(session: Session, tenantDid: string, hosts?: readonly string[]): Promise<void> {

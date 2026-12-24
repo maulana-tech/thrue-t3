@@ -49,6 +49,14 @@ pub mod maps {
     pub const DOC_TEXTS: &str = "tt-doc-texts";
     /// Trial agents: `agent:<agent hex>` is the user it belongs to, `user:<id>` the agent. Written once, never moved.
     pub const USER_AGENTS: &str = "tt-user-agents";
+    /// Card Pay: `<user>|program`, `<user>|card|<id>`, and how much a card used in a day or month.
+    pub const CARDS: &str = "tt-cards";
+    /// A card spend, by user and request id.
+    pub const CARD_SPENDS: &str = "tt-card-spends";
+    /// Newest-first index of `CARD_SPENDS`.
+    pub const CARD_SPEND_INDEX: &str = "tt-card-spend-index";
+    /// Money into and out of the card account, newest first.
+    pub const CARD_LEDGER: &str = "tt-card-ledger";
 }
 
 pub trait Host {
@@ -212,7 +220,9 @@ fn is_id(s: &str) -> bool {
 
 /// Runs `f` for the user named in the input's `for_user`, when the sponsor sent it, and otherwise for the caller.
 /// `for_user` is taken out of the input before `f` reads it.
-pub fn with_user<H: Host>(h: &H, input: Option<&[u8]>, f: impl FnOnce(&Acting<'_, H>, Option<&[u8]>) -> Reply) -> Reply {
+/// `f` is a function pointer, not a closure: with a closure every export would carry its own copy of this function, and
+/// T3N caps the contract's size.
+pub fn with_user<H: Host>(h: &H, input: Option<&[u8]>, f: fn(&Acting<'_, H>, Option<&[u8]>) -> Reply) -> Reply {
     let mut value: Option<Value> = input.and_then(|b| serde_json::from_slice(b).ok());
     let named = value.as_mut().and_then(Value::as_object_mut).and_then(|o| o.remove("for_user"));
     let Some(named) = named else { return f(&Acting { inner: h, user: None }, input) };

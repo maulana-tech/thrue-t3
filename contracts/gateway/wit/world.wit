@@ -60,6 +60,14 @@ interface contracts {
   id-revoke:        func(req: generic-input) -> result<list<u8>, string>;
   id-verify:        func(req: generic-input) -> result<list<u8>, string>;
   // Audit
+  card-get:        func(req: generic-input) -> result<list<u8>, string>;
+  card-program-set: func(req: generic-input) -> result<list<u8>, string>;
+  card-set:        func(req: generic-input) -> result<list<u8>, string>;
+  card-spend:      func(req: generic-input) -> result<list<u8>, string>;
+  card-resolve:    func(req: generic-input) -> result<list<u8>, string>;
+  card-confirm:    func(req: generic-input) -> result<list<u8>, string>;
+  card-spends:     func(req: generic-input) -> result<list<u8>, string>;
+
   history:        func(req: generic-input) -> result<list<u8>, string>;
   stats:          func(req: generic-input) -> result<list<u8>, string>;
   user-agent:     func(req: generic-input) -> result<list<u8>, string>;
